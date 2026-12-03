@@ -36,6 +36,7 @@ import {
   districtsAsFeatureCollection,
   type DistrictBounds,
 } from '../lib/districts';
+import { DUDAHIDDI } from '../lib/dudahiddi';
 import { loadSavedMapView, saveMapView } from '../lib/mapViewStorage';
 import {
   loadOrthoManifest,
@@ -130,9 +131,9 @@ function mosaicBounds(mosaic: OrthoTile | null): L.LatLngBounds {
   return boundsFromDistrict(FULL_MOSAIC);
 }
 
-/** Restore last zoom/pan; otherwise fit full mosaic on first open. */
+/** Restore last zoom/pan; otherwise open on Dudahiddi pilot. */
 function RestoreOrFitOverview({
-  mosaic,
+  mosaic: _mosaic,
   ready,
   maxZoom,
 }: {
@@ -160,15 +161,17 @@ function RestoreOrFitOverview({
       return;
     }
 
-    const b = mosaicBounds(mosaic);
-    if (!b.isValid()) return;
+    const b = L.latLngBounds(
+      [DUDAHIDDI.south, DUDAHIDDI.west],
+      [DUDAHIDDI.north, DUDAHIDDI.east],
+    );
     map.fitBounds(b, {
-      padding: [36, 36],
-      maxZoom: Math.min(CITY_OVERVIEW_ZOOM, maxZoom),
+      padding: [40, 40],
+      maxZoom: Math.min(CITY_OVERVIEW_ZOOM + 1, maxZoom),
       animate: false,
     });
     map.invalidateSize();
-  }, [map, mosaic, ready, maxZoom]);
+  }, [map, ready, maxZoom]);
 
   return null;
 }

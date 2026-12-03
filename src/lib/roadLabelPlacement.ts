@@ -1,6 +1,9 @@
 /**
  * Named centerline geometry helpers for along-line road labeling (Adindan metres).
+ * Dudahiddi pilot roads are prioritized so every short local can show a name.
  */
+
+import { inDudahiddi } from './dudahiddi';
 
 export type NamedRoadLine = {
   id: string;
@@ -9,6 +12,9 @@ export type NamedRoadLine = {
   coords: [number, number][];
   official: boolean;
   length: number;
+  hierarchy: string;
+  /** Local / small roads get a smaller label class. */
+  small: boolean;
 };
 
 function lineLength(coords: [number, number][]): number {
@@ -36,25 +42,47 @@ function longestLine(geom: GeoJSON.Geometry): [number, number][] | null {
   return null;
 }
 
-function minLabelLength(hier: string, sample: boolean): number {
-  if (!sample) return 80;
-  if (hier === 'Principal Arterial Street' || hier === 'Express way') return 100;
-  if (hier === 'Sub Arterial Street') return 120;
-  if (hier === 'Collector Road') return 140;
-  return 220; // Local samples — only longer ones get labels
+function midInDudahiddi(coords: [number, number][]): boolean {
+  const mid = coords[Math.floor(coords.length / 2)];
+  return inDudahiddi(mid[0], mid[1]);
 }
 
-/** Cap sample labels so redraw stays smooth; official names always included. */
-const MAX_SAMPLE_LABELS = 90;
+function isSmallRoad(hier: string): boolean {
+  return hier === 'Local Road' || hier === '';
+}
+
+function minLabelLength(hier: string, sample: boolean, inDudah: boolean): number {
+  if (!sample) return inDudah ? 35 : 80;
+  if (inDudah) {
+    // Show names on short Dudahiddi locals too.
+    if (hier === 'Local Road') return 28;
+    if (hier === 'Collector Road') return 40;
+    return 55;
+  }
+  // Outside pilot: majors only (keep map quiet).
+  if (hier === 'Principal Arterial Street' || hier === 'Express way') return 120;
+  if (hier === 'Sub Arterial Street') return 140;
+  return Number.POSITIVE_INFINITY;
+}
+
+const MAX_SAMPLE_OUTSIDE = 40;
+const MAX_SAMPLE_DUDAH = 220;
 
 /**
  * One primary centreline per road name.
- * Official names always; samples limited to longer / higher-class roads.
+ * Dudahiddi samples first so pilot streets keep visible names.
  */
 export function collectNamedRoadLines(fc: GeoJSON.FeatureCollection): NamedRoadLine[] {
   const best = new Map<
     string,
-    { id: string; coords: [number, number][]; len: number; official: boolean }
+    {
+      id: string;
+      coords: [number, number][];
+      len: number;
+      official: boolean;
+      hierarchy: string;
+      inDudah: boolean;
+    }
   >();
 
   for (const f of fc.features) {
@@ -65,16 +93,24 @@ export function collectNamedRoadLines(fc: GeoJSON.FeatureCollection): NamedRoadL
     const len = lineLength(coords);
     const hier = String(f.properties?.Road_Hiera ?? f.properties?.Layer ?? '').trim();
     const sample = Number(f.properties?.Sample_Road) === 1;
-    if (len < minLabelLength(hier, sample)) continue;
+    const inDudah = midInDudahiddi(coords);
+    if (len < minLabelLength(hier, sample, inDudah)) continue;
 
     const oid = Number(f.properties?.OBJECTID ?? f.properties?.OBJECTID_1 ?? 0);
     const prev = best.get(name);
-    if (!prev || len > prev.len) {
+    // Prefer Dudahiddi geometry when the same sample name appears elsewhere.
+    if (
+      !prev ||
+      (inDudah && !prev.inDudah) ||
+      (inDudah === prev.inDudah && len > prev.len)
+    ) {
       best.set(name, {
         id: `road-${oid}`,
         coords,
         len,
         official: !sample,
+        hierarchy: hier || 'Local Road',
+        inDudah,
       });
     }
   }
@@ -85,15 +121,24 @@ export function collectNamedRoadLines(fc: GeoJSON.FeatureCollection): NamedRoadL
     coords: v.coords,
     official: v.official,
     length: v.len,
+    hierarchy: v.hierarchy,
+    small: isSmallRoad(v.hierarchy),
+    inDudah: v.inDudah,
   }));
 
   const official = all.filter((r) => r.official);
-  const samples = all
-    .filter((r) => !r.official)
+  const dudahSamples = all
+    .filter((r) => !r.official && r.inDudah)
     .sort((a, b) => b.length - a.length)
-    .slice(0, MAX_SAMPLE_LABELS);
+    .slice(0, MAX_SAMPLE_DUDAH);
+  const outsideSamples = all
+    .filter((r) => !r.official && !r.inDudah)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, MAX_SAMPLE_OUTSIDE);
 
-  return [...official, ...samples];
+  return [...official, ...dudahSamples, ...outsideSamples].map(
+    ({ inDudah: _inDudah, ...rest }) => rest,
+  );
 }
 
 /**

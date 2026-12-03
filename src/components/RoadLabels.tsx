@@ -76,9 +76,15 @@ export function RoadLabels({ roadsFC, enabled }: Props) {
 
         // Repeat name along long roads
         const repeats = line.coords.length > 40 ? [22, 50, 78] : [50];
+        const sizeClass = line.small
+          ? 'road-flow-label road-flow-label--small'
+          : line.hierarchy === 'Collector Road'
+            ? 'road-flow-label road-flow-label--mid'
+            : 'road-flow-label road-flow-label--major';
+
         repeats.forEach((offset, idx) => {
           const text = document.createElementNS(ns, 'text');
-          text.setAttribute('class', 'road-flow-label');
+          text.setAttribute('class', sizeClass);
 
           const textPath = document.createElementNS(ns, 'textPath');
           textPath.setAttribute('href', `#${pathId}`);
@@ -88,7 +94,6 @@ export function RoadLabels({ roadsFC, enabled }: Props) {
           textPath.textContent = line.name;
 
           text.appendChild(textPath);
-          // unique key via data attr
           text.setAttribute('data-idx', String(idx));
           layer.appendChild(text);
         });

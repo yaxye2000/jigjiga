@@ -4,6 +4,8 @@
  * so the map can show named centerlines everywhere.
  */
 
+import { inDudahiddi } from './dudahiddi';
+
 export type NamedRoad = {
   objectId: number;
   name: string;
@@ -196,17 +198,18 @@ export function buildNamedRoadAddresses(
     });
   }
 
-  // Sample-named majors for search (skip locals to keep the list usable).
+  // Sample-named roads for search — include Dudahiddi locals; majors elsewhere.
   for (const road of roads) {
     if (seen.has(road.name)) continue;
     const official = dudahiddiRoadName(road.objectId);
     if (official) continue;
     const hier = road.hierarchy || 'Local Road';
-    if (hier === 'Local Road') continue;
     const line = road.lines[0];
     if (!line?.length) continue;
-    seen.add(road.name);
     const mid = line[Math.floor(line.length / 2)];
+    const inDudah = inDudahiddi(mid[0], mid[1]);
+    if (hier === 'Local Road' && !inDudah) continue;
+    seen.add(road.name);
     out.push({
       id: `ROAD-${road.objectId}`,
       objectId: road.objectId,

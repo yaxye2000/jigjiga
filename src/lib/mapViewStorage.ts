@@ -1,7 +1,7 @@
 /** Persist map view + selection across refresh (Adindan metre CRS). */
 
 /** Bump key when open behaviour changes so stale zooms do not trap leaders. */
-const VIEW_KEY = 'jigjiga.mapView.v6';
+const VIEW_KEY = 'jigjiga.mapView.v7';
 const SELECT_KEY = 'jigjiga.selectedId.v1';
 const LEGACY_VIEW_KEYS = [
   'jigjiga.mapView.v1',
@@ -9,6 +9,7 @@ const LEGACY_VIEW_KEYS = [
   'jigjiga.mapView.v3',
   'jigjiga.mapView.v4',
   'jigjiga.mapView.v5',
+  'jigjiga.mapView.v6',
 ];
 
 export type SavedMapView = {
