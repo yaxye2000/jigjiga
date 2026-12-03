@@ -24,12 +24,12 @@ import { RoadLabels } from './RoadLabels';
 /** City-wide overview. */
 export const CITY_OVERVIEW_ZOOM = 11;
 /** Focus when searching / zooming to a digitised parcel. */
-export const PARCEL_FOCUS_ZOOM = 13;
+export const PARCEL_FOCUS_ZOOM = 12;
 /**
- * Ortho ImageOverlays blow up past this zoom (tens of thousands of CSS pixels)
- * and many browsers paint the map black. Keep imagery usable.
+ * Ortho ImageOverlays stretched past ~5k CSS px often paint black in Chromium.
+ * Zoom 12 ≈ 2 m/px keeps Dudahiddi imagery under that limit.
  */
-export const ORTHO_MAX_ZOOM = 13;
+export const ORTHO_MAX_ZOOM = 12;
 
 export type LayerToggles = {
   landuse: boolean;
@@ -325,7 +325,8 @@ export function MapCanvas({
         zoom={initialView?.zoom ?? CITY_OVERVIEW_ZOOM}
         minZoom={0}
         maxZoom={ORTHO_MAX_ZOOM}
-        preferCanvas
+        // SVG overlays (not Canvas): Canvas-over-ImageOverlay paints black holes in Chromium.
+        preferCanvas={false}
         zoomControl
       >
         <EnsureOrthoPane />

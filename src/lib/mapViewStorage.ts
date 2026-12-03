@@ -10,7 +10,7 @@ export type SavedMapView = {
 };
 
 /** Max zoom persisted for ortho safety (see MapCanvas ORTHO_MAX_ZOOM). */
-const MAX_SAVED_ZOOM = 13;
+const MAX_SAVED_ZOOM = 12;
 
 export function loadSavedMapView(): SavedMapView | null {
   try {
