@@ -31,7 +31,6 @@ import {
   type RouteResult,
 } from '../lib/routeNetwork';
 import {
-  FULL_MOSAIC,
   districtToLatLngBounds,
   districtsAsFeatureCollection,
   type DistrictBounds,
@@ -121,19 +120,8 @@ function boundsFromDistrict(d: DistrictBounds): L.LatLngBounds {
   return L.latLngBounds([s, w], [n, e]);
 }
 
-function mosaicBounds(mosaic: OrthoTile | null): L.LatLngBounds {
-  if (mosaic) {
-    return L.latLngBounds(
-      [mosaic.south, mosaic.west],
-      [mosaic.north, mosaic.east],
-    );
-  }
-  return boundsFromDistrict(FULL_MOSAIC);
-}
-
 /** Restore last zoom/pan; otherwise open on Dudahiddi pilot. */
 function RestoreOrFitOverview({
-  mosaic: _mosaic,
   ready,
   maxZoom,
 }: {
