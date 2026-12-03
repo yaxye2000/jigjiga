@@ -12,6 +12,8 @@ export type OrthoTile = {
 export type OrthoManifest = {
   crs: string;
   tiles: OrthoTile[];
+  /** Optional single-image stitch of all neighborhoods (preferred basemap). */
+  mosaic?: OrthoTile;
 };
 
 export async function loadOrthoManifest(): Promise<OrthoManifest> {

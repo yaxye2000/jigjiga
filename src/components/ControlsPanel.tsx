@@ -44,7 +44,8 @@ export function ControlsPanel({
       <div className="group">
         <b>Basemap</b>
         <div className="note">
-          <b>Local ortho</b> — Jigjiga ArcGIS imagery in Adindan metres (EPSG:20138).
+          <b>Local ortho</b> — full mosaic: Dudahiddi, Qoordheere, Laaca, Garabcase,
+          Kaaraamardha (EPSG:20138).
         </div>
       </div>
 

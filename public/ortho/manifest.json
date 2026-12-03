@@ -51,5 +51,15 @@
       "south": 1034169.74,
       "west": 255292.765
     }
-  ]
+  ],
+  "mosaic": {
+    "id": "mosaic",
+    "url": "/ortho/mosaic.jpg",
+    "west": 249834.653,
+    "east": 272127.89,
+    "south": 1027311.339,
+    "north": 1043198.455,
+    "width": 4096,
+    "height": 2919
+  }
 }

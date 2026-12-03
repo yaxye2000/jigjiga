@@ -24,12 +24,11 @@ import { RoadLabels } from './RoadLabels';
 /** City-wide overview. */
 export const CITY_OVERVIEW_ZOOM = 11;
 /** Focus when searching / zooming to a digitised parcel. */
-export const PARCEL_FOCUS_ZOOM = 11;
+export const PARCEL_FOCUS_ZOOM = 12;
 /**
- * Ortho ImageOverlays stretched past ~2–3k CSS px often paint black half-tiles
- * in Chromium. Zoom 11 ≈ 4 m/px keeps Dudahiddi under that limit.
+ * Single mosaic ImageOverlay is safer than stacked tiles; allow a bit more zoom.
  */
-export const ORTHO_MAX_ZOOM = 11;
+export const ORTHO_MAX_ZOOM = 12;
 
 export type LayerToggles = {
   landuse: boolean;
@@ -191,56 +190,23 @@ function EnsureOrthoPane() {
   return null;
 }
 
-/**
- * Mount only the best ortho tile for the current view.
- * Stacking several large ImageOverlays makes Chromium paint black rectangles
- * where a broken top tile covers a good one underneath.
- */
-function BestOrthoOverlay({ tiles }: { tiles: OrthoTile[] }) {
-  const map = useMap();
-  const [active, setActive] = useState<OrthoTile | null>(null);
-
-  useEffect(() => {
-    if (!tiles.length) {
-      setActive(null);
-      return;
-    }
-
-    const pick = () => {
-      const c = map.getCenter();
-      const e = c.lng;
-      const n = c.lat;
-      const containing = tiles.filter(
-        (t) => e >= t.west && e <= t.east && n >= t.south && n <= t.north,
-      );
-      const pool = containing.length ? containing : tiles;
-      // Prefer Dudahiddi (matched-parcel pilot), then largest coverage.
-      pool.sort((a, b) => {
-        if (a.id === 'Dudahiddi') return -1;
-        if (b.id === 'Dudahiddi') return 1;
-        const aa = (a.east - a.west) * (a.north - a.south);
-        const bb = (b.east - b.west) * (b.north - b.south);
-        return bb - aa;
-      });
-      const next = pool[0] ?? null;
-      setActive((prev) => (prev?.id === next?.id ? prev : next));
-    };
-
-    pick();
-    map.on('moveend zoomend', pick);
-    return () => {
-      map.off('moveend zoomend', pick);
-    };
-  }, [map, tiles]);
-
-  if (!active) return null;
+/** One mosaic ImageOverlay covering every neighborhood (no stacked black tiles). */
+function OrthoBasemap({
+  mosaic,
+  tiles,
+}: {
+  mosaic: OrthoTile | null;
+  tiles: OrthoTile[];
+}) {
+  const layer = mosaic ?? tiles[0] ?? null;
+  if (!layer) return null;
   return (
     <ImageOverlay
-      key={`${active.id}-${active.width ?? 0}x${active.height ?? 0}`}
-      url={`${active.url}?v=${active.width ?? 0}x${active.height ?? 0}`}
+      key={`${layer.id}-${layer.width ?? 0}x${layer.height ?? 0}`}
+      url={`${layer.url}?v=${layer.width ?? 0}x${layer.height ?? 0}`}
       bounds={[
-        [active.south, active.west],
-        [active.north, active.east],
+        [layer.south, layer.west],
+        [layer.north, layer.east],
       ]}
       opacity={1}
       zIndex={1}
@@ -319,6 +285,7 @@ export function MapCanvas({
   const underlayHostRef = useRef<HTMLDivElement | null>(null);
   const [underlay, setUnderlay] = useState<BasemapUnderlayHandle | null>(null);
   const [orthoTiles, setOrthoTiles] = useState<OrthoTile[]>([]);
+  const [orthoMosaic, setOrthoMosaic] = useState<OrthoTile | null>(null);
 
   const imageryMode = basemap === 'ortho' || basemap === 'satellite';
   const initialView = useMemo(() => loadSavedMapView(), []);
@@ -338,10 +305,15 @@ export function MapCanvas({
     let cancelled = false;
     loadOrthoManifest()
       .then((m) => {
-        if (!cancelled) setOrthoTiles(m.tiles);
+        if (cancelled) return;
+        setOrthoTiles(m.tiles);
+        setOrthoMosaic(m.mosaic ?? null);
       })
       .catch(() => {
-        if (!cancelled) setOrthoTiles([]);
+        if (!cancelled) {
+          setOrthoTiles([]);
+          setOrthoMosaic(null);
+        }
       });
     return () => {
       cancelled = true;
@@ -394,7 +366,9 @@ export function MapCanvas({
         <FlyToSelection address={selected} flyNonce={flyNonce} />
         <FlyToPoint point={roadFly} flyNonce={roadFlyNonce} zoom={PARCEL_FOCUS_ZOOM} />
 
-        {basemap === 'ortho' ? <BestOrthoOverlay tiles={orthoTiles} /> : null}
+        {basemap === 'ortho' ? (
+          <OrthoBasemap mosaic={orthoMosaic} tiles={orthoTiles} />
+        ) : null}
 
         {layers.landuse && !imageryMode && (
           <GeoJSON data={landuseFC} style={zoneStyle} interactive={false} />
