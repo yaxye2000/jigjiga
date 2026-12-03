@@ -290,8 +290,8 @@ function EnsureOrthoPane() {
       pane = map.createPane('orthoPane');
     }
     pane.style.zIndex = '350';
-    // Never show through as black if a tile is late.
-    pane.style.background = '#d6c7a8';
+    // Neutral empty — never sand/beige over the map.
+    pane.style.background = '#2a3544';
   }, [map]);
   return null;
 }
@@ -368,7 +368,7 @@ function BasemapBridge({
       map.getContainer().style.background = '#dfe7df';
       map.setMaxZoom(ADINDAN_METRE_RESOLUTIONS.length - 1);
     } else if (basemap === 'ortho') {
-      map.getContainer().style.background = '#d6c7a8';
+      map.getContainer().style.background = '#2a3544';
       map.setMaxZoom(maxZoom);
       if (map.getZoom() > maxZoom) {
         map.setZoom(maxZoom, { animate: false });

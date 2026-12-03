@@ -243,16 +243,16 @@ header .right {
 }
 .leaflet-map {
   position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
-  background: #cbb892;
+  background: #2a3544;
 }
 .leaflet-container {
-  background: #cbb892 !important;
+  background: #2a3544 !important;
 }
 /* Leaflet names createPane('orthoPane') → .leaflet-ortho-pane */
 .leaflet-ortho-pane,
 .leaflet-pane.leaflet-ortho-pane {
   z-index: 350;
-  background: #d6c7a8 !important;
+  background: #2a3544 !important;
 }
 .leaflet-ortho-pane .leaflet-tile-container,
 .leaflet-ortho-pane .leaflet-layer {
@@ -267,7 +267,7 @@ header .right {
 .ortho-grid-layer,
 .ortho-grid-layer canvas {
   image-rendering: auto;
-  background: #d6c7a8;
+  background: #2a3544;
 }
 
 /* SVG textPath road names — text flows along the centerline */
