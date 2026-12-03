@@ -1,6 +1,7 @@
 import { inDudahiddi } from './dudahiddi';
 
-export type VerifyStatus = 'VERIFIED' | 'PENDING' | 'FLAGGED';
+/** Honest registry status — no synthetic field-verification theatre. */
+export type VerifyStatus = 'MATCHED' | 'UNMATCHED';
 
 export type RoadRecord = {
   id: string;
@@ -184,19 +185,15 @@ function padSite(n: number): string {
   return String(n).padStart(5, '0');
 }
 
-function hashStatus(objectId: number): VerifyStatus {
-  const r = ((objectId * 1103515245 + 12345) >>> 0) % 100;
-  if (r < 58) return 'VERIFIED';
-  if (r < 88) return 'PENDING';
-  return 'FLAGGED';
+function registryStatus(matched: boolean): VerifyStatus {
+  return matched ? 'MATCHED' : 'UNMATCHED';
 }
 
-function issueFor(status: VerifyStatus, zone: string): string {
-  if (status === 'VERIFIED') return 'NONE';
-  if (status === 'FLAGGED') {
-    return zone === 'CO' ? 'Duplicate commercial entrance candidate' : 'Missing / unclear entrance';
-  }
-  return 'Awaiting field confirmation';
+function issueFor(matched: boolean, owner: string): string {
+  if (!matched) return 'Not in matched registry extract';
+  return owner
+    ? `Matched registry · ${owner}`
+    : 'Matched Dudahiddi parcel · owner not on file';
 }
 
 export function buildRoads(fc: GeoJSON.FeatureCollection): RoadRecord[] {
@@ -328,11 +325,11 @@ function addressFromParcel(
   if (!c) return null;
   const snap = resolveStreet(index, namedIndex, c);
   const blockNo = resolveBlock(blockIndex, c);
-  const status = hashStatus(oid);
   const matched =
     Number(p.Digitized) === 1 ||
     String(p.Source ?? '') === 'Dudahid_Matched_Only' ||
     p.RECORD_ID != null;
+  const status = registryStatus(matched);
   const isDudah = matched || inDudahiddi(c[0], c[1]);
   const owner = String(p.Owner ?? p.OWNER_FULL_NAME ?? '').trim();
   const fileNo = String(p.File_No ?? p.FILE_NO_RAW ?? p.Site_No ?? '').trim();
@@ -360,11 +357,7 @@ function addressFromParcel(
     building: `B${oid}`,
     entrance: 'E1',
     status,
-    issue: matched
-      ? owner
-        ? `Matched registry · ${owner}`
-        : 'Matched Dudahiddi parcel'
-      : issueFor(status, zone),
+    issue: issueFor(matched, owner),
     lng: c[0],
     lat: c[1],
     featureIndex: i,
@@ -436,9 +429,7 @@ export function shortStreetAddress(a: AddressRecord): string {
   return `${a.street} ${a.siteNo}`;
 }
 
-export function demoService(upi: string, i: number): string {
-  const n = (upi.charCodeAt(2) + i * 7) % 4;
-  if (n <= 1) return 'Linked (demo)';
-  if (n === 2) return 'Pending link';
+/** Civic systems are not connected in this build. */
+export function serviceLinkStatus(): string {
   return 'Not connected';
 }

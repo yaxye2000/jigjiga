@@ -105,3 +105,15 @@ export function blockStyle(): PathOptions {
     fillOpacity: 0.03,
   };
 }
+
+/** Five-neighborhood imagery extents. */
+export function DISTRICT_OUTLINE_STYLE(): PathOptions {
+  return {
+    color: '#b45309',
+    weight: 1.6,
+    opacity: 0.85,
+    dashArray: '6 4',
+    fillColor: '#f59e0b',
+    fillOpacity: 0.02,
+  };
+}

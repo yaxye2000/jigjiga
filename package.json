@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "blocks": "node scripts/build-blocks.mjs"
+    "blocks": "node scripts/build-blocks.mjs",
+    "tiles": "node scripts/build-ortho-tiles.mjs"
   },
   "dependencies": {
     "@turf/area": "^7.5.1",
@@ -36,6 +37,7 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
+    "sharp": "^0.35.6",
     "typescript": "~5.6.3",
     "vite": "^5.4.11"
   }

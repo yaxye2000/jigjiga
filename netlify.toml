@@ -25,10 +25,36 @@
   force = false
 
 [[redirects]]
+  from = "/dudahid_matched.geojson.gz"
+  to = "/dudahid_matched.geojson.gz"
+  status = 200
+  force = false
+
+[[redirects]]
+  from = "/blocks.geojson.gz"
+  to = "/blocks.geojson.gz"
+  status = 200
+  force = false
+
+[[redirects]]
+  from = "/ortho/*"
+  to = "/ortho/:splat"
+  status = 200
+  force = false
+
+[[redirects]]
+  from = "/tiles/*"
+  to = "/tiles/:splat"
+  status = 200
+  force = false
+
+[[redirects]]
   from = "/assets/*"
   to = "/assets/:splat"
   status = 200
   force = false
+
+# Site password / Identity should be enabled in the Netlify UI for PII protection.
 
 [[redirects]]
   from = "/*"

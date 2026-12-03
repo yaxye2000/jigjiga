@@ -11,14 +11,15 @@ import {
   buildNamedRoadAddresses,
   type RoadAddress,
 } from '../lib/dudahiddiRoadNames';
-import { GIS_FILES, loadGzipGeoJSON } from '../lib/loadGeoJson';
+import { GIS_FILES, loadGzipGeoJSON, loadGzipGeoJSONOptional } from '../lib/loadGeoJson';
 import { normalizeMatchedParcels } from '../lib/matchedParcels';
+import { activeNeighborhoods } from '../lib/neighborhoodRegistry';
 
 export type GisBundle = {
   roadsFC: GeoJSON.FeatureCollection;
   landuseFC: GeoJSON.FeatureCollection;
   parcelsFC: GeoJSON.FeatureCollection;
-  /** Real matched Dudahid parcels — map + search. */
+  /** Matched registry parcels currently loaded (live neighborhoods). */
   digitizedFC: GeoJSON.FeatureCollection;
   /** Road-network urban blocks (faces). */
   blocksFC: GeoJSON.FeatureCollection;
@@ -31,6 +32,15 @@ export type GisBundle = {
 };
 
 export type LoadProgress = { pct: number; label: string };
+
+function mergeFeatureCollections(
+  parts: GeoJSON.FeatureCollection[],
+): GeoJSON.FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: parts.flatMap((fc) => fc.features),
+  };
+}
 
 export function useGisData() {
   const [data, setData] = useState<GisBundle | null>(null);
@@ -47,12 +57,19 @@ export function useGisData() {
       try {
         setProgress({ pct: 12, label: 'Downloading roads, parcels & blocks…' });
 
-        // Only the files that ship with the app — fetch them together.
-        // landuse / detail_plan are optional overlays and are not in public/ today.
-        const [roadsRaw, matchedRaw, blocksRaw] = await Promise.all([
+        const live = activeNeighborhoods();
+        const matchedPaths = live
+          .map((n) => n.matchedGeoJsonGz)
+          .filter((p): p is string => Boolean(p));
+
+        const [roadsRaw, blocksRaw, ...matchedRaws] = await Promise.all([
           loadGzipGeoJSON(GIS_FILES.centerline),
-          loadGzipGeoJSON(GIS_FILES.dudahid_matched),
           loadGzipGeoJSON(GIS_FILES.blocks),
+          ...matchedPaths.map((p) =>
+            p === GIS_FILES.dudahid_matched
+              ? loadGzipGeoJSON(p)
+              : loadGzipGeoJSONOptional(p),
+          ),
         ]);
         if (cancelled) return;
 
@@ -68,13 +85,16 @@ export function useGisData() {
           type: 'FeatureCollection',
           features: [],
         };
-        const digitizedFC = withAdindanCrsProperty(normalizeMatchedParcels(matchedRaw));
+        const digitizedFC = withAdindanCrsProperty(
+          mergeFeatureCollections(
+            matchedRaws.map((raw) => normalizeMatchedParcels(raw)),
+          ),
+        );
         const blocksFC = withAdindanCrsProperty(blocksRaw);
         const roads = buildRoads(roadsFC);
         const namedRoads = buildNamedRoadAddresses(roads);
         if (cancelled) return;
 
-        // Show the map immediately — search index fills in right after.
         setData({
           roadsFC,
           landuseFC,

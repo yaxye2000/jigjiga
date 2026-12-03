@@ -1,16 +1,13 @@
 import type { AddressRecord } from '../lib/addressModel';
-import { demoService, shortStreetAddress } from '../lib/addressModel';
+import { serviceLinkStatus, shortStreetAddress } from '../lib/addressModel';
 
 type Tab = 'overview' | 'spatial' | 'services' | 'history';
-type Mode = 'registry' | 'field' | 'quality' | 'executive';
 
 type Props = {
   address: AddressRecord | null;
   status: string;
   tab: Tab;
-  mode: Mode;
   onTab: (t: Tab) => void;
-  onVerify: () => void;
   onZoom: () => void;
 };
 
@@ -23,17 +20,17 @@ function Row({ k, v }: { k: string; v: string }) {
   );
 }
 
-export function InspectorPanel({ address, status, tab, mode, onTab, onVerify, onZoom }: Props) {
+export function InspectorPanel({ address, status, tab, onTab, onZoom }: Props) {
   return (
     <aside className="panel detail-panel">
-      <div className="ph">Parcel &amp; Address Intelligence</div>
+      <div className="ph">Parcel identity</div>
       <div className="tabs" role="tablist">
         {(
           [
             ['overview', 'Identity'],
             ['spatial', 'Spatial'],
             ['services', 'Services'],
-            ['history', 'History'],
+            ['history', 'Source'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -61,7 +58,7 @@ export function InspectorPanel({ address, status, tab, mode, onTab, onVerify, on
             <p className="sub">
               {address.matched
                 ? 'Matched Dudahiddi registry parcel · searchable address'
-                : 'Proposed site address · detail-plan model'}
+                : 'Not in matched registry extract'}
             </p>
 
             {tab === 'overview' && (
@@ -80,12 +77,6 @@ export function InspectorPanel({ address, status, tab, mode, onTab, onVerify, on
                     <>
                       {' '}
                       · block <b>{address.blockNo}</b>
-                    </>
-                  ) : null}
-                  {address.owner ? (
-                    <>
-                      {' '}
-                      · owner <b>{address.owner}</b>
                     </>
                   ) : null}
                 </div>
@@ -107,7 +98,6 @@ export function InspectorPanel({ address, status, tab, mode, onTab, onVerify, on
                   k="Shape area (m²)"
                   v={address.shapeArea != null ? address.shapeArea.toFixed(1) : '—'}
                 />
-                <Row k="QA / source note" v={address.issue} />
                 <div className="note warning">
                   Geometries are native Adindan metres from Dudahid_Matched_Only — not reprojected.
                 </div>
@@ -117,11 +107,13 @@ export function InspectorPanel({ address, status, tab, mode, onTab, onVerify, on
             {tab === 'services' && (
               <>
                 <Row k="Join key — parcel UPI" v={address.upi} />
-                <Row k="1. Property tax" v={demoService(address.upi, 0)} />
-                <Row k="2. Building permit" v={demoService(address.upi, 1)} />
-                <Row k="3. Water service" v={demoService(address.upi, 2)} />
-                <Row k="4. Waste collection" v={demoService(address.upi, 3)} />
-                <div className="note">Demo link statuses only — no live civic systems connected.</div>
+                <Row k="1. Property tax" v={serviceLinkStatus()} />
+                <Row k="2. Building permit" v={serviceLinkStatus()} />
+                <Row k="3. Water service" v={serviceLinkStatus()} />
+                <Row k="4. Waste collection" v={serviceLinkStatus()} />
+                <div className="note warning">
+                  Civic systems are not connected in this build. No simulated link statuses.
+                </div>
               </>
             )}
 
@@ -132,6 +124,10 @@ export function InspectorPanel({ address, status, tab, mode, onTab, onVerify, on
                   <div className="sub">RECORD_ID {address.objectId}</div>
                 </div>
                 <div>
+                  <b>Source layer</b>
+                  <div className="sub">Dudahid_Matched_Only · EPSG:20138</div>
+                </div>
+                <div>
                   <b>Owner on file</b>
                   <div className="sub">{address.owner || '—'}</div>
                 </div>
@@ -140,26 +136,9 @@ export function InspectorPanel({ address, status, tab, mode, onTab, onVerify, on
                   <div className="sub">Nearest centerline · {address.street}</div>
                 </div>
                 <div>
-                  <b>Field verification</b>
+                  <b>Registry note</b>
                   <div className="sub">{address.issue}</div>
                 </div>
-              </div>
-            )}
-
-            {mode === 'field' && (
-              <div className="mode-block">
-                <h2>Field inspection simulation</h2>
-                <button type="button" className="btn gold" onClick={onVerify}>
-                  Simulate verified field check
-                </button>
-              </div>
-            )}
-
-            {mode === 'quality' && (
-              <div className="mode-block">
-                <h2>Quality control</h2>
-                <Row k="Review finding" v={address.issue} />
-                <Row k="Current status" v={status} />
               </div>
             )}
 
