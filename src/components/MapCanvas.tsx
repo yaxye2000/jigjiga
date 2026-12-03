@@ -191,6 +191,64 @@ function EnsureOrthoPane() {
   return null;
 }
 
+/**
+ * Mount only the best ortho tile for the current view.
+ * Stacking several large ImageOverlays makes Chromium paint black rectangles
+ * where a broken top tile covers a good one underneath.
+ */
+function BestOrthoOverlay({ tiles }: { tiles: OrthoTile[] }) {
+  const map = useMap();
+  const [active, setActive] = useState<OrthoTile | null>(null);
+
+  useEffect(() => {
+    if (!tiles.length) {
+      setActive(null);
+      return;
+    }
+
+    const pick = () => {
+      const c = map.getCenter();
+      const e = c.lng;
+      const n = c.lat;
+      const containing = tiles.filter(
+        (t) => e >= t.west && e <= t.east && n >= t.south && n <= t.north,
+      );
+      const pool = containing.length ? containing : tiles;
+      // Prefer Dudahiddi (matched-parcel pilot), then largest coverage.
+      pool.sort((a, b) => {
+        if (a.id === 'Dudahiddi') return -1;
+        if (b.id === 'Dudahiddi') return 1;
+        const aa = (a.east - a.west) * (a.north - a.south);
+        const bb = (b.east - b.west) * (b.north - b.south);
+        return bb - aa;
+      });
+      const next = pool[0] ?? null;
+      setActive((prev) => (prev?.id === next?.id ? prev : next));
+    };
+
+    pick();
+    map.on('moveend zoomend', pick);
+    return () => {
+      map.off('moveend zoomend', pick);
+    };
+  }, [map, tiles]);
+
+  if (!active) return null;
+  return (
+    <ImageOverlay
+      key={`${active.id}-${active.width ?? 0}x${active.height ?? 0}`}
+      url={`${active.url}?v=${active.width ?? 0}x${active.height ?? 0}`}
+      bounds={[
+        [active.south, active.west],
+        [active.north, active.east],
+      ]}
+      opacity={1}
+      zIndex={1}
+      pane="orthoPane"
+    />
+  );
+}
+
 function BasemapBridge({
   basemap,
   underlay,
@@ -336,20 +394,7 @@ export function MapCanvas({
         <FlyToSelection address={selected} flyNonce={flyNonce} />
         <FlyToPoint point={roadFly} flyNonce={roadFlyNonce} zoom={PARCEL_FOCUS_ZOOM} />
 
-        {basemap === 'ortho' &&
-          orthoTiles.map((t) => (
-            <ImageOverlay
-              key={`${t.id}-${t.width ?? 0}x${t.height ?? 0}`}
-              url={`${t.url}?v=${t.width ?? 0}x${t.height ?? 0}`}
-              bounds={[
-                [t.south, t.west],
-                [t.north, t.east],
-              ]}
-              opacity={1}
-              zIndex={1}
-              pane="orthoPane"
-            />
-          ))}
+        {basemap === 'ortho' ? <BestOrthoOverlay tiles={orthoTiles} /> : null}
 
         {layers.landuse && !imageryMode && (
           <GeoJSON data={landuseFC} style={zoneStyle} interactive={false} />
