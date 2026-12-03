@@ -142,58 +142,25 @@ export default function App() {
         <div className="right">EPSG:20138 · MATCHED PARCELS · NO REPROJECT</div>
       </header>
 
-      <div className="topnote">
-        <b>MATCHED DUDAHIDDI.</b> Map shows your <code>Dudahid_Matched_Only</code> parcels on local
-        ortho (Adindan / EPSG:20138). Search by <b>file number</b>, <b>block</b>, <b>owner</b>, or
-        street. Parcels inside the same road face share one Block No.
+      <div className="topbar">
+        <div className="metrics metrics-inline" aria-label="Matched parcel metrics">
+          <div className="metric">
+            <span>PARCELS</span>
+            <b>{metrics.matched.toLocaleString()}</b>
+          </div>
+          <div className="metric">
+            <span>OWNERS</span>
+            <b>{metrics.withOwner.toLocaleString()}</b>
+          </div>
+          <div className="metric">
+            <span>BLOCKS</span>
+            <b>{metrics.blocks.toLocaleString()}</b>
+          </div>
+        </div>
+        <p className="topbar-hint">
+          Search by file number, block, owner, or street · ortho EPSG:20138
+        </p>
       </div>
-
-      <section className="hero">
-        <div>
-          <h1>Address Intelligence &amp; Field Verification</h1>
-          <span className="sub">
-            One permanent address identity → street → access point → building → parcel → services
-          </span>
-        </div>
-        <span className="chip">MATCHED REGISTRY</span>
-        <div className="hero-actions">
-          {(
-            [
-              ['registry', 'Address registry'],
-              ['field', 'Field verification'],
-              ['quality', 'Data quality'],
-              ['executive', 'Executive'],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} type="button" className="btn" onClick={() => onMode(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="metrics" aria-label="Matched parcel metrics">
-        <div className="metric">
-          <span>MATCHED PARCELS</span>
-          <b>{metrics.matched.toLocaleString()}</b>
-          <span>Dudahid_Matched_Only</span>
-        </div>
-        <div className="metric">
-          <span>WITH OWNER</span>
-          <b>{metrics.withOwner.toLocaleString()}</b>
-          <span>Registry name on file</span>
-        </div>
-        <div className="metric">
-          <span>URBAN BLOCKS</span>
-          <b>{metrics.blocks.toLocaleString()}</b>
-          <span>Road-bounded faces in use</span>
-        </div>
-        <div className="metric">
-          <span>VERIFIED</span>
-          <b>{metrics.verified.toLocaleString()}</b>
-          <span>Illustrative workflow statuses</span>
-        </div>
-      </section>
 
       <div className="workspace">
         <ControlsPanel
@@ -223,7 +190,6 @@ export default function App() {
               flyNonce={flyNonce}
               roadFly={roadFly}
               roadFlyNonce={roadFlyNonce}
-              effectiveStatus={effectiveStatus}
               onSelect={choose}
             />
             <SearchBar

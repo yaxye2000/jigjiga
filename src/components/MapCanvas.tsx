@@ -16,6 +16,7 @@ import {
   blockStyle,
   parcelImageryStyle,
   roadStyle,
+  roadStyleImagery,
   zoneStyle,
 } from '../lib/symbology';
 import { RoadLabels } from './RoadLabels';
@@ -23,7 +24,12 @@ import { RoadLabels } from './RoadLabels';
 /** City-wide overview. */
 export const CITY_OVERVIEW_ZOOM = 11;
 /** Focus when searching / zooming to a digitised parcel. */
-export const PARCEL_FOCUS_ZOOM = 16;
+export const PARCEL_FOCUS_ZOOM = 13;
+/**
+ * Ortho ImageOverlays blow up past this zoom (tens of thousands of CSS pixels)
+ * and many browsers paint the map black. Keep imagery usable.
+ */
+export const ORTHO_MAX_ZOOM = 13;
 
 export type LayerToggles = {
   landuse: boolean;
@@ -46,7 +52,6 @@ type Props = {
   flyNonce: number;
   roadFly: { lat: number; lng: number } | null;
   roadFlyNonce: number;
-  effectiveStatus: (a: AddressRecord) => string;
   onSelect: (id: string) => void;
 };
 
@@ -86,12 +91,21 @@ function RestoreOrFitOverview({ layer }: { layer: GeoJSON.FeatureCollection }) {
   const done = useRef(false);
 
   useEffect(() => {
+    // Layout can settle after first paint — keep map sized correctly.
+    const t = window.setTimeout(() => map.invalidateSize(), 50);
+    return () => window.clearTimeout(t);
+  }, [map]);
+
+  useEffect(() => {
     if (done.current) return;
+    if (!layer.features.length) return;
     done.current = true;
 
     const saved = loadSavedMapView();
     if (saved) {
-      map.setView([saved.lat, saved.lng], saved.zoom, { animate: false });
+      const zoom = Math.min(Math.max(0, saved.zoom), ORTHO_MAX_ZOOM);
+      map.setView([saved.lat, saved.lng], zoom, { animate: false });
+      map.invalidateSize();
       return;
     }
 
@@ -99,9 +113,10 @@ function RestoreOrFitOverview({ layer }: { layer: GeoJSON.FeatureCollection }) {
     if (!b?.isValid()) return;
     map.fitBounds(b, {
       padding: [48, 48],
-      maxZoom: 15,
+      maxZoom: ORTHO_MAX_ZOOM,
       animate: false,
     });
+    map.invalidateSize();
   }, [map, layer]);
 
   return null;
@@ -164,61 +179,6 @@ function FlyToPoint({
   return null;
 }
 
-/** Only mount ortho ImageOverlays that intersect the current view (plus margin). */
-function VisibleOrthoOverlays({ tiles }: { tiles: OrthoTile[] }) {
-  const map = useMap();
-  const [visible, setVisible] = useState<OrthoTile[]>([]);
-
-  useEffect(() => {
-    if (!tiles.length) {
-      setVisible([]);
-      return;
-    }
-
-    const refresh = () => {
-      const b = map.getBounds().pad(0.35);
-      const next = tiles.filter((t) => {
-        const tb = L.latLngBounds([t.south, t.west], [t.north, t.east]);
-        return b.intersects(tb);
-      });
-      // Prefer Dudahiddi first so the pilot area paints before neighbours.
-      next.sort((a, b) => Number(b.id === 'Dudahiddi') - Number(a.id === 'Dudahiddi'));
-      setVisible((prev) => {
-        if (
-          prev.length === next.length &&
-          prev.every((t, i) => t.id === next[i]?.id)
-        ) {
-          return prev;
-        }
-        return next;
-      });
-    };
-
-    refresh();
-    map.on('moveend zoomend', refresh);
-    return () => {
-      map.off('moveend zoomend', refresh);
-    };
-  }, [map, tiles]);
-
-  return (
-    <>
-      {visible.map((t) => (
-        <ImageOverlay
-          key={`${t.id}-${t.width ?? 0}x${t.height ?? 0}`}
-          url={`${t.url}?v=${t.width ?? 0}x${t.height ?? 0}`}
-          bounds={[
-            [t.south, t.west],
-            [t.north, t.east],
-          ]}
-          opacity={1}
-          zIndex={1}
-        />
-      ))}
-    </>
-  );
-}
-
 function BasemapBridge({
   basemap,
   underlay,
@@ -238,8 +198,12 @@ function BasemapBridge({
       map.getContainer().style.background = '#dfe7df';
       map.setMaxZoom(ADINDAN_METRE_RESOLUTIONS.length - 1);
     } else if (basemap === 'ortho') {
-      map.getContainer().style.background = '#c4b79a';
-      map.setMaxZoom(ADINDAN_METRE_RESOLUTIONS.length - 1);
+      // Sand backdrop while imagery loads — never leave a black hole.
+      map.getContainer().style.background = '#d6c7a8';
+      map.setMaxZoom(ORTHO_MAX_ZOOM);
+      if (map.getZoom() > ORTHO_MAX_ZOOM) {
+        map.setZoom(ORTHO_MAX_ZOOM, { animate: false });
+      }
     } else {
       map.getContainer().style.background = 'transparent';
     }
@@ -279,7 +243,6 @@ export function MapCanvas({
   flyNonce,
   roadFly,
   roadFlyNonce,
-  effectiveStatus,
   onSelect,
 }: Props) {
   const crs = useMemo(() => createAdindanMetreCrs(), []);
@@ -349,7 +312,7 @@ export function MapCanvas({
         center={initialView ? [initialView.lat, initialView.lng] : ADINDAN_DEFAULT_VIEW}
         zoom={initialView?.zoom ?? CITY_OVERVIEW_ZOOM}
         minZoom={0}
-        maxZoom={ADINDAN_METRE_RESOLUTIONS.length - 1}
+        maxZoom={ORTHO_MAX_ZOOM}
         preferCanvas
         zoomControl
       >
@@ -359,7 +322,19 @@ export function MapCanvas({
         <FlyToSelection address={selected} flyNonce={flyNonce} />
         <FlyToPoint point={roadFly} flyNonce={roadFlyNonce} zoom={14} />
 
-        {basemap === 'ortho' ? <VisibleOrthoOverlays tiles={orthoTiles} /> : null}
+        {basemap === 'ortho' &&
+          orthoTiles.map((t) => (
+            <ImageOverlay
+              key={`${t.id}-${t.width ?? 0}x${t.height ?? 0}`}
+              url={`${t.url}?v=${t.width ?? 0}x${t.height ?? 0}`}
+              bounds={[
+                [t.south, t.west],
+                [t.north, t.east],
+              ]}
+              opacity={1}
+              zIndex={1}
+            />
+          ))}
 
         {layers.landuse && !imageryMode && (
           <GeoJSON data={landuseFC} style={zoneStyle} interactive={false} />
@@ -372,6 +347,7 @@ export function MapCanvas({
 
         {/* Only digitised Dudahiddi compounds — not the full detail-plan grid */}
         <GeoJSON
+          key={`parcels-${digitizedFC.features.length}`}
           data={digitizedFC}
           style={parcelImageryStyle}
           onEachFeature={onEachDigitized}
@@ -382,7 +358,11 @@ export function MapCanvas({
         )}
 
         {layers.streets && (
-          <GeoJSON data={roadsFC} style={roadStyle} interactive={false} />
+          <GeoJSON
+            data={roadsFC}
+            style={imageryMode ? roadStyleImagery : roadStyle}
+            interactive={false}
+          />
         )}
         {layers.streets && <RoadLabels roadsFC={roadsFC} enabled />}
 
@@ -393,12 +373,7 @@ export function MapCanvas({
             pathOptions={{
               color: '#034ab8',
               weight: 3,
-              fillColor:
-                effectiveStatus(selected) === 'VERIFIED'
-                  ? '#12825c'
-                  : effectiveStatus(selected) === 'PENDING'
-                    ? '#e6a03f'
-                    : '#ce4356',
+              fillColor: '#2563eb',
               fillOpacity: 1,
             }}
           />

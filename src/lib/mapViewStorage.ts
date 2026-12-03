@@ -9,6 +9,9 @@ export type SavedMapView = {
   zoom: number;
 };
 
+/** Max zoom persisted for ortho safety (see MapCanvas ORTHO_MAX_ZOOM). */
+const MAX_SAVED_ZOOM = 13;
+
 export function loadSavedMapView(): SavedMapView | null {
   try {
     const raw = localStorage.getItem(VIEW_KEY);
@@ -24,7 +27,10 @@ export function loadSavedMapView(): SavedMapView | null {
     ) {
       return null;
     }
-    return v;
+    return {
+      ...v,
+      zoom: Math.min(Math.max(0, v.zoom), MAX_SAVED_ZOOM),
+    };
   } catch {
     return null;
   }
@@ -32,7 +38,13 @@ export function loadSavedMapView(): SavedMapView | null {
 
 export function saveMapView(view: SavedMapView): void {
   try {
-    localStorage.setItem(VIEW_KEY, JSON.stringify(view));
+    localStorage.setItem(
+      VIEW_KEY,
+      JSON.stringify({
+        ...view,
+        zoom: Math.min(Math.max(0, view.zoom), MAX_SAVED_ZOOM),
+      }),
+    );
   } catch {
     /* ignore quota / private mode */
   }

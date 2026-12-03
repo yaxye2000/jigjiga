@@ -62,7 +62,7 @@ export function roadStyle(feature?: GeoJSON.Feature): PathOptions {
   };
 }
 
-/** Imagery overlay: cyan street centerlines (reference map style). */
+/** Imagery overlay: cyan street centerlines on ortho. */
 export function roadStyleImagery(feature?: GeoJSON.Feature): PathOptions {
   const hier = feature?.properties?.Road_Hiera || feature?.properties?.Layer;
   const key = String(hier ?? '').trim();
@@ -75,14 +75,14 @@ export function roadStyleImagery(feature?: GeoJSON.Feature): PathOptions {
   };
 }
 
-/** Matched parcels on ortho — blue polygons. */
+/** Matched parcels on ortho — clear blue polygons (easy to see). */
 export function parcelImageryStyle(): PathOptions {
   return {
     color: '#1d4ed8',
     weight: 1.4,
     opacity: 0.95,
     fillColor: '#3b82f6',
-    fillOpacity: 0.35,
+    fillOpacity: 0.32,
   };
 }
 
@@ -91,17 +91,17 @@ export const SELECTED_PARCEL_STYLE: PathOptions = {
   weight: 2.8,
   opacity: 1,
   fillColor: '#2563eb',
-  fillOpacity: 0.45,
+  fillOpacity: 0.5,
 };
 
-/** Road-face urban blocks — outline only, under parcels. */
+/** Road-face urban blocks — outline under parcels. */
 export function blockStyle(): PathOptions {
   return {
     color: '#0f766e',
     weight: 1.1,
-    opacity: 0.55,
+    opacity: 0.45,
     dashArray: '4 3',
     fillColor: '#14b8a6',
-    fillOpacity: 0.04,
+    fillOpacity: 0.03,
   };
 }

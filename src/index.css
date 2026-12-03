@@ -79,49 +79,34 @@ header .right {
   color: #d5e0ee; font-size: 11px; font-weight: 600;
 }
 
-.topnote {
-  background: #fff6e4;
-  border-bottom: 1px solid #ead7a8;
-  padding: 8px 22px;
-  font-size: 11px; color: #6d5214;
-}
-.topnote code {
-  font-size: 10px; background: #f3e6c2; padding: 1px 5px; border-radius: 4px;
-}
+.sub { font-size: 11px; color: var(--muted); }
 
-.hero {
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  padding: 14px 22px; background: rgba(255,255,255,.86);
+.topbar {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 8px 18px;
+  background: rgba(255,255,255,.92);
   border-bottom: 1px solid var(--line);
 }
-.hero h1 {
-  font-family: var(--display);
-  font-size: 22px; margin: 0; font-weight: 600;
+.metrics-inline {
+  display: flex; gap: 8px; flex-wrap: wrap; margin: 0;
 }
-.sub { font-size: 11px; color: var(--muted); }
-.chip {
-  font-size: 10px; font-weight: 800; border-radius: 5px;
-  padding: 3px 7px; background: #fff1cc; color: #7a5a12;
-}
-.hero-actions { margin-left: auto; display: flex; gap: 7px; flex-wrap: wrap; }
-
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px; margin: 14px 20px;
-}
-.metric {
-  background: rgba(255,255,255,.92);
+.metrics-inline .metric {
+  background: #f4f7fb;
   border: 1px solid var(--line);
-  border-radius: 12px; padding: 12px 15px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-width: 88px;
 }
-.metric b { font-size: 22px; display: block; line-height: 1.25; }
-.metric span { font-size: 11px; color: var(--muted); font-weight: 600; }
+.metrics-inline .metric b { font-size: 16px; display: block; line-height: 1.2; }
+.metrics-inline .metric span { font-size: 10px; color: var(--muted); font-weight: 700; }
+.topbar-hint { margin: 0; font-size: 11px; color: var(--muted); }
 
 .workspace {
   display: grid;
   grid-template-columns: 248px minmax(420px, 1fr) 330px;
-  gap: 12px; margin: 0 20px 18px; min-height: 620px;
+  gap: 12px; margin: 10px 16px 14px;
+  height: calc(100vh - 120px);
+  min-height: 520px;
 }
 .panel {
   border: 1px solid var(--line);
@@ -131,7 +116,7 @@ header .right {
   max-height: 78vh;
   overflow: auto;
 }
-.map-panel { overflow: hidden; max-height: none; }
+.map-panel { overflow: hidden; max-height: none; height: 100%; }
 .panel > .ph {
   padding: 14px 15px; border-bottom: 1px solid var(--line);
   font-size: 14px; font-weight: 700; position: sticky; top: 0; background: #fff; z-index: 2;
@@ -175,7 +160,7 @@ header .right {
 .btn.gold { background: #f4e3b4; border-color: #d8b45a; }
 .btn.full { width: 100%; margin-top: 14px; }
 
-.map-shell { position: relative; flex: 1; min-height: 560px; height: 72vh; }
+.map-shell { position: relative; flex: 1; min-height: 0; height: 100%; }
 .map-stack { position: absolute; inset: 0; width: 100%; height: 100%; }
 .basemap-underlay {
   position: absolute; inset: 0; z-index: 0;
@@ -187,7 +172,7 @@ header .right {
 }
 .leaflet-map {
   position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
-  background: transparent;
+  background: #d6c7a8;
 }
 /* Prefer smooth resampling when ortho PNGs are scaled on screen */
 .leaflet-image-layer,
