@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import type { AddressRecord } from '../lib/addressModel';
 import { shortStreetAddress } from '../lib/addressModel';
 import type { RoadAddress } from '../lib/dudahiddiRoadNames';
+import { t, type Lang } from '../lib/i18n';
 
 type Props = {
+  lang: Lang;
   addresses: AddressRecord[];
   roads: RoadAddress[];
   effectiveStatus: (a: AddressRecord) => string;
@@ -16,6 +18,18 @@ type Props = {
 type Hit =
   | { kind: 'parcel'; item: AddressRecord }
   | { kind: 'road'; item: RoadAddress };
+
+/** File numbers, UPIs, phones, block codes → prefer parcels over roads. */
+function looksLikeParcelQuery(q: string): boolean {
+  const x = q.trim();
+  if (!x) return false;
+  if (/^\d{2,}$/.test(x)) return true;
+  if (/^b-\d+/i.test(x)) return true;
+  if (/^(dh|jjg|p)-/i.test(x)) return true;
+  if (/file\s*\d+/i.test(x)) return true;
+  if (/\d{7,}/.test(x)) return true; // phone-ish
+  return false;
+}
 
 function matchAll(addresses: AddressRecord[], roads: RoadAddress[], q: string): Hit[] {
   const x = q.trim().toLowerCase();
@@ -50,10 +64,15 @@ function matchAll(addresses: AddressRecord[], roads: RoadAddress[], q: string): 
     })
     .map((item) => ({ kind: 'parcel' as const, item }));
 
+  // Prefer parcels for registry-style queries so Find opens Parcel identity.
+  if (looksLikeParcelQuery(q) || parcelHits.length) {
+    return [...parcelHits, ...roadHits].slice(0, 12);
+  }
   return [...roadHits, ...parcelHits].slice(0, 12);
 }
 
 export function SearchBar({
+  lang,
   addresses,
   roads,
   effectiveStatus,
@@ -71,7 +90,6 @@ export function SearchBar({
       return;
     }
     if (!q.trim()) {
-      setQ('Wadada');
       setOpen(true);
       return;
     }
@@ -108,29 +126,25 @@ export function SearchBar({
           } else if (e.key === 'Escape') setOpen(false);
         }}
         placeholder={
-          searchReady
-            ? 'Search road, block, or parcel… e.g. B-0142, Wadada Weyn, 3308'
-            : 'Map is ready — finishing search index…'
+          searchReady ? t(lang, 'searchPlaceholder') : t(lang, 'searchIndexing')
         }
-        aria-label="Search Dudahiddi roads, blocks, and parcels"
+        aria-label={t(lang, 'searchAria')}
         autoComplete="off"
       />
       <button type="button" className="btn primary" onClick={find}>
-        Find
+        {t(lang, 'find')}
       </button>
       {open && q.trim() ? (
         <div className="search-results" role="listbox">
           {!results.length ? (
             <div className="search-empty">
-              {!searchReady
-                ? 'Search index is still loading — try again in a moment, or click a parcel on the map.'
-                : 'No matches. Try a block (B-0142), road name, file number, or owner.'}
+              {!searchReady ? t(lang, 'searchEmptyIndexing') : t(lang, 'searchEmpty')}
             </div>
           ) : (
             results.map((hit) =>
               hit.kind === 'road' ? (
                 <button
-                  key={hit.item.id}
+                  key={`road-${hit.item.id}`}
                   type="button"
                   className="search-result"
                   onClick={() => {
@@ -139,12 +153,14 @@ export function SearchBar({
                     setOpen(false);
                   }}
                 >
-                  <strong>🛣 {hit.item.name}</strong>
-                  <small>Dudahiddi road · {hit.item.hierarchy}</small>
+                  <strong>
+                    {t(lang, 'searchRoad')} · {hit.item.name}
+                  </strong>
+                  <small>Dudahiddi · {hit.item.hierarchy}</small>
                 </button>
               ) : (
                 <button
-                  key={hit.item.id}
+                  key={`parcel-${hit.item.id}`}
                   type="button"
                   className="search-result"
                   onClick={() => {
@@ -153,7 +169,9 @@ export function SearchBar({
                     setOpen(false);
                   }}
                 >
-                  <strong>{parcelLabel(hit.item)}</strong>
+                  <strong>
+                    {t(lang, 'searchParcel')} · {parcelLabel(hit.item)}
+                  </strong>
                   <small>
                     {hit.item.owner || '—'} · {hit.item.upi} · {effectiveStatus(hit.item)}
                   </small>

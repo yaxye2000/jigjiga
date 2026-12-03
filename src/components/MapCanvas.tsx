@@ -23,8 +23,13 @@ import {
   parcelImageryStyle,
   roadStyle,
   roadStyleImagery,
+  routeStyle,
   zoneStyle,
 } from '../lib/symbology';
+import {
+  routeOverlayFC,
+  type RouteResult,
+} from '../lib/routeNetwork';
 import {
   FULL_MOSAIC,
   districtToLatLngBounds,
@@ -45,7 +50,7 @@ import { RoadLabels } from './RoadLabels';
 export const CITY_OVERVIEW_ZOOM = 11;
 /** Focus when searching / zooming to a digitised parcel. */
 export const PARCEL_FOCUS_ZOOM = 14;
-/** Mosaic grid / XYZ usable zoom (no single ImageOverlay black holes). */
+/** Canvas mosaic grid — no ImageOverlay GPU black holes. */
 export const ORTHO_MAX_ZOOM = 15;
 /** Prebuilt XYZ may go slightly deeper. */
 export const TILE_MAX_ZOOM = 16;
@@ -74,7 +79,9 @@ type Props = {
   roadFlyNonce: number;
   districtFly: DistrictBounds | null;
   districtFlyNonce: number;
-  fitMatchedNonce: number;
+  routeResult?: RouteResult | null;
+  activeRoute?: 'primary' | 'alternative';
+  routeFitNonce?: number;
   onSelect: (id: string) => void;
 };
 
@@ -252,23 +259,23 @@ function FlyToDistrict({
   return null;
 }
 
-function FitMatchedParcels({
+function FitRoute({
   layer,
   nonce,
   maxZoom,
 }: {
-  layer: GeoJSON.FeatureCollection;
+  layer: GeoJSON.FeatureCollection | null;
   nonce: number;
   maxZoom: number;
 }) {
   const map = useMap();
   useEffect(() => {
-    if (nonce < 1 || !layer.features.length) return;
+    if (nonce < 1 || !layer?.features.length) return;
     const b = boundsFromFeatureCollection(layer);
     if (!b?.isValid()) return;
     map.fitBounds(b, {
-      padding: [48, 48],
-      maxZoom: Math.min(PARCEL_FOCUS_ZOOM - 1, maxZoom),
+      padding: [56, 56],
+      maxZoom: Math.min(PARCEL_FOCUS_ZOOM, maxZoom),
       animate: true,
     });
   }, [map, layer, nonce, maxZoom]);
@@ -278,15 +285,21 @@ function FitMatchedParcels({
 function EnsureOrthoPane() {
   const map = useMap();
   useEffect(() => {
-    if (!map.getPane('orthoPane')) {
-      const pane = map.createPane('orthoPane');
-      pane.style.zIndex = '350';
+    let pane = map.getPane('orthoPane');
+    if (!pane) {
+      pane = map.createPane('orthoPane');
     }
+    pane.style.zIndex = '350';
+    // Never show through as black if a tile is late.
+    pane.style.background = '#d6c7a8';
   }, [map]);
   return null;
 }
 
-/** Prebuilt XYZ when available; otherwise mosaic-backed GridLayer (Phase 2). */
+/**
+ * Prefer prebuilt XYZ; otherwise canvas grid sampling the mosaic.
+ * Never use ImageOverlay here — Chromium paints black rectangles at scale.
+ */
 function OrthoBasemap({
   mosaic,
   tiles,
@@ -303,13 +316,13 @@ function OrthoBasemap({
 
   useEffect(() => {
     if (tileManifest?.available) return;
-    if (!layer) return;
-    const grid = createOrthoMosaicGridLayer(layer, maxZoom);
+    if (!layer && !tiles.length) return;
+    const grid = createOrthoMosaicGridLayer(layer, tiles, maxZoom);
     grid.addTo(map);
     return () => {
       map.removeLayer(grid);
     };
-  }, [map, layer, tileManifest, maxZoom]);
+  }, [map, layer, tiles, tileManifest, maxZoom]);
 
   if (tileManifest?.available) {
     return (
@@ -403,7 +416,9 @@ export function MapCanvas({
   roadFlyNonce,
   districtFly,
   districtFlyNonce,
-  fitMatchedNonce,
+  routeResult = null,
+  activeRoute = 'primary',
+  routeFitNonce = 0,
   onSelect,
 }: Props) {
   const crs = useMemo(() => createAdindanMetreCrs(), []);
@@ -415,6 +430,10 @@ export function MapCanvas({
   const [tileManifest, setTileManifest] = useState<TileManifest | null>(null);
 
   const imageryMode = basemap === 'ortho' || basemap === 'satellite';
+  const routeFC = useMemo(
+    () => (routeResult ? routeOverlayFC(routeResult, activeRoute) : null),
+    [routeResult, activeRoute],
+  );
   const useTiles = Boolean(tileManifest?.available);
   // Prebuilt pyramid tops out at manifest maxZoom; mosaic GridLayer allows deeper zoom.
   const maxZoom = useTiles
@@ -465,19 +484,40 @@ export function MapCanvas({
         } as GeoJSON.FeatureCollection)
       : null;
 
+  // Always read latest address index — GeoJSON onEachFeature would otherwise
+  // keep a stale empty closure from the first paint (before search index ready).
+  const addressesRef = useRef(addresses);
+  addressesRef.current = addresses;
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
+  const selectFromFeature = useCallback((feature: GeoJSON.Feature) => {
+    const oid = Number(
+      feature.properties?.OBJECTID ??
+        feature.properties?.RECORD_ID ??
+        feature.properties?.OBJECTID_1,
+    );
+    if (!Number.isFinite(oid)) return;
+    const list = addressesRef.current;
+    const byOid = list.find((x) => x.objectId === oid);
+    if (byOid) {
+      onSelectRef.current(byOid.id);
+      return;
+    }
+    // Index still building — match by feature order in digitizedFC.
+    const idx = digitizedFC.features.indexOf(feature);
+    const byIndex = idx >= 0 ? list.find((x) => x.featureIndex === idx) : undefined;
+    if (byIndex) onSelectRef.current(byIndex.id);
+  }, [digitizedFC.features]);
+
   const onEachDigitized = useCallback(
     (feature: GeoJSON.Feature, layer: L.Layer) => {
-      layer.on('click', () => {
-        const oid = Number(
-          feature.properties?.OBJECTID ??
-            feature.properties?.RECORD_ID ??
-            feature.properties?.OBJECTID_1,
-        );
-        const a = addresses.find((x) => x.objectId === oid);
-        if (a) onSelect(a.id);
+      layer.on('click', (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e);
+        selectFromFeature(feature);
       });
     },
-    [addresses, onSelect],
+    [selectFromFeature],
   );
 
   return (
@@ -500,7 +540,7 @@ export function MapCanvas({
         <FlyToSelection address={selected} flyNonce={flyNonce} />
         <FlyToPoint point={roadFly} flyNonce={roadFlyNonce} zoom={PARCEL_FOCUS_ZOOM} />
         <FlyToDistrict district={districtFly} flyNonce={districtFlyNonce} maxZoom={maxZoom} />
-        <FitMatchedParcels layer={digitizedFC} nonce={fitMatchedNonce} maxZoom={maxZoom} />
+        <FitRoute layer={routeFC} nonce={routeFitNonce} maxZoom={maxZoom} />
 
         {basemap === 'ortho' ? (
           <OrthoBasemap
@@ -524,14 +564,19 @@ export function MapCanvas({
         )}
 
         <GeoJSON
-          key={`parcels-${digitizedFC.features.length}`}
+          key={`parcels-${digitizedFC.features.length}-${addresses.length ? 'idx' : 'raw'}`}
           data={digitizedFC}
           style={parcelImageryStyle}
           onEachFeature={onEachDigitized}
         />
 
         {selectedFeature && (
-          <GeoJSON key={selectedId ?? 'sel'} data={selectedFeature} style={SELECTED_PARCEL_STYLE} />
+          <GeoJSON
+            key={`sel-${selectedId}`}
+            data={selectedFeature}
+            style={SELECTED_PARCEL_STYLE}
+            interactive={false}
+          />
         )}
 
         {layers.streets && (
@@ -543,15 +588,24 @@ export function MapCanvas({
         )}
         {layers.streets && <RoadLabels roadsFC={roadsFC} enabled />}
 
+        {routeFC ? (
+          <GeoJSON
+            key={`route-${activeRoute}-${routeFitNonce}-${routeFC.features.length}`}
+            data={routeFC}
+            style={routeStyle}
+            interactive={false}
+          />
+        ) : null}
+
         {selected && (
           <CircleMarker
             center={[selected.lat, selected.lng]}
-            radius={8}
+            radius={7}
             pathOptions={{
-              color: '#034ab8',
-              weight: 3,
+              color: '#1e3a8a',
+              weight: 2.5,
               fillColor: '#2563eb',
-              fillOpacity: 1,
+              fillOpacity: 0.95,
             }}
           />
         )}

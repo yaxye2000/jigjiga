@@ -1,6 +1,6 @@
 /**
- * Stitch all public/ortho neighborhood images into one mosaic.jpg.
- * One Leaflet ImageOverlay = full coverage without stacked black tiles.
+ * Stitch neighborhood orthos into one mosaic.jpg.
+ * Near-black no-data pixels are made transparent so gaps stay sand, not black voids.
  */
 import sharp from 'sharp'
 import fs from 'fs'
@@ -14,6 +14,9 @@ if (!tiles?.length) {
   console.error('no tiles in manifest')
   process.exit(1)
 }
+
+const BLACK_MAX = 18 // treat RGB <= this as no-data
+const SAND = { r: 203, g: 184, b: 146 }
 
 const west = Math.min(...tiles.map((t) => t.west))
 const east = Math.max(...tiles.map((t) => t.east))
@@ -41,26 +44,44 @@ console.log(
 )
 console.log(`mosaic pixels ${mw}x${mh}`)
 
-// Paint onto transparent canvas, neighborhoods overlaid in stable order.
+/** Resize and punch near-black to alpha=0 so composite does not paint voids. */
+async function prepareTile(src, tw, th) {
+  const { data, info } = await sharp(src)
+    .resize(tw, th, { fit: 'fill' })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] <= BLACK_MAX && data[i + 1] <= BLACK_MAX && data[i + 2] <= BLACK_MAX) {
+      data[i + 3] = 0
+    }
+  }
+
+  return sharp(data, {
+    raw: { width: info.width, height: info.height, channels: 4 },
+  })
+    .png()
+    .toBuffer()
+}
+
 const composites = []
 for (const t of tiles) {
-  const png = path.join(orthoDir, `${t.id}.png`)
+  // Prefer JPG overviews for speed; PNG masters if JPG missing.
   const jpg = path.join(orthoDir, `${t.id}.jpg`)
-  const src = fs.existsSync(png) ? png : jpg
+  const png = path.join(orthoDir, `${t.id}.png`)
+  const src = fs.existsSync(jpg) ? jpg : png
   if (!fs.existsSync(src)) {
     console.warn('skip missing', t.id)
     continue
   }
   const tw = Math.max(1, Math.round((t.east - t.west) / mppX))
   const th = Math.max(1, Math.round((t.north - t.south) / mppY))
-  const left = Math.round((t.west - west) / mppX)
-  const top = Math.round((north - t.north) / mppY)
-  const buf = await sharp(src)
-    .resize(tw, th, { fit: 'fill' })
-    .jpeg({ quality: 80, mozjpeg: true })
-    .toBuffer()
+  const left = Math.max(0, Math.round((t.west - west) / mppX))
+  const top = Math.max(0, Math.round((north - t.north) / mppY))
+  const buf = await prepareTile(src, tw, th)
   composites.push({ input: buf, left, top })
-  console.log(`  ${t.id} @ ${left},${top} ${tw}x${th}`)
+  console.log(`  ${t.id} @ ${left},${top} ${tw}x${th} (${path.basename(src)})`)
 }
 
 const outPath = path.join(orthoDir, 'mosaic.jpg')
@@ -69,11 +90,11 @@ await sharp({
     width: mw,
     height: mh,
     channels: 3,
-    background: { r: 203, g: 184, b: 146 },
+    background: SAND,
   },
 })
   .composite(composites)
-  .jpeg({ quality: 78, mozjpeg: true })
+  .jpeg({ quality: 82, mozjpeg: true })
   .toFile(outPath)
 
 const st = fs.statSync(outPath)

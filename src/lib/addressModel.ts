@@ -209,8 +209,9 @@ export function buildRoads(fc: GeoJSON.FeatureCollection): RoadRecord[] {
         : geom?.type === 'MultiLineString'
           ? (geom.coordinates as [number, number][][])
           : [];
+    // Unique id: OBJECTID alone can collide (e.g. 2128 Principal + Local).
     return {
-      id: `RD-${oid}`,
+      id: `RD-${oid}-${i}`,
       objectId: oid,
       hierarchy: hier || 'Local Road',
       officialName: named || null,

@@ -1,9 +1,15 @@
 /** Persist map view + selection across refresh (Adindan metre CRS). */
 
 /** Bump key when open behaviour changes so stale zooms do not trap leaders. */
-const VIEW_KEY = 'jigjiga.mapView.v3';
+const VIEW_KEY = 'jigjiga.mapView.v6';
 const SELECT_KEY = 'jigjiga.selectedId.v1';
-const LEGACY_VIEW_KEYS = ['jigjiga.mapView.v1', 'jigjiga.mapView.v2'];
+const LEGACY_VIEW_KEYS = [
+  'jigjiga.mapView.v1',
+  'jigjiga.mapView.v2',
+  'jigjiga.mapView.v3',
+  'jigjiga.mapView.v4',
+  'jigjiga.mapView.v5',
+];
 
 export type SavedMapView = {
   lat: number; // northing
@@ -11,8 +17,8 @@ export type SavedMapView = {
   zoom: number;
 };
 
-/** Max zoom persisted (align with MapCanvas ORTHO_MAX_ZOOM / TILE_MAX_ZOOM). */
-const MAX_SAVED_ZOOM = 16;
+/** Max zoom persisted (align with MapCanvas ORTHO_MAX_ZOOM). */
+const MAX_SAVED_ZOOM = 15;
 
 export function clearLegacyMapViews(): void {
   try {

@@ -4,10 +4,10 @@ Leadership briefing map for **Jigjiga** (Somali Region): Adindan imagery + searc
 
 ## What leaders see
 
-- **Imagery:** five neighborhoods (Dudahiddi, Qoordheere, Laaca, Garabcase, Kaaraamardha) as a mosaic / tile grid in **EPSG:20138**
-- **Registry parcels:** Dudahiddi pilot only (`MATCHED` status from source data — not simulated verification)
-- **District jumps**, honest coverage banner, CSV / GeoJSON export for the planning office
-- **Briefing access gate** before owner/phone PII (session code; prefer Netlify password / Identity in production)
+- **Imagery:** five neighborhoods in **EPSG:20138** (HQ web orthos from PNG masters; canvas grid, no WGS84 reproject)
+- **Registry parcels:** Dudahiddi pilot only (`MATCHED` from source — not simulated verification)
+- **Cartography:** outline parcels, thin roads — ortho stays visible
+- **District jumps**, honest coverage banner, CSV / GeoJSON export
 
 ## Data (CRS unchanged)
 
@@ -30,14 +30,13 @@ npm install
 npm run dev
 ```
 
-Briefing code (session): `jigjiga-brief`
-
-Optional ortho XYZ (GDAL or `sharp`):
+Rebuild presentation orthos:
 
 ```bash
-npm i -D sharp
-npm run tiles
+npm run ortho:presentation   # HQ JPG + mosaic
+npm run ortho:alpha          # transparent HQ PNGs (best map quality)
 ```
+
 
 ## Build / Netlify
 
@@ -49,6 +48,6 @@ npm run build
 - Publish directory: `dist`
 - Site: `jigjiga-addressing` (do not overwrite other Netlify sites)
 - Prefer GitHub → Netlify auto-deploy when credits allow
-- Protect PII: Netlify **Password Protection** or **Identity** in addition to the in-app briefing gate
+- Optional PII protection: Netlify **Password Protection** or **Identity**
 
 See `netlify.toml`.

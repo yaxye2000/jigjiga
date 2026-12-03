@@ -8,7 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "blocks": "node scripts/build-blocks.mjs",
-    "tiles": "node scripts/build-ortho-tiles.mjs"
+    "tiles": "node scripts/build-ortho-tiles.mjs",
+    "mosaic": "node scripts/ortho-stitch-mosaic.mjs",
+    "ortho:clean": "node scripts/ortho-clean-nodata.mjs",
+    "ortho:presentation": "node scripts/ortho-presentation.mjs",
+    "ortho:alpha": "node scripts/ortho-hq-alpha.mjs"
   },
   "dependencies": {
     "@turf/area": "^7.5.1",

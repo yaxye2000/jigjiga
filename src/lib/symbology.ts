@@ -1,8 +1,7 @@
 import type { PathOptions } from 'leaflet';
 
 /**
- * Official CIVIS / admin-portal planning colours.
- * Do not change — must match source GeoJSON symbology on planning canvas.
+ * Official CIVIS / admin-portal planning colours (land-use overlay only).
  */
 export const ZONE_COLORS: Record<string, string> = {
   R: '#f4a259',
@@ -51,69 +50,85 @@ export function roadStyle(feature?: GeoJSON.Feature): PathOptions {
   const named = Boolean(feature?.properties?.Road_Name || feature?.properties?.Named_Road);
   const base =
     key === 'Principal Arterial Street' || key === 'Express way'
-      ? 3.2
+      ? 2.4
       : key === 'Collector Road' || key === 'Sub Arterial Street'
-        ? 2.4
-        : 1.8;
+        ? 1.8
+        : 1.3;
   return {
     color: colorFor(ROAD_COLORS, key),
-    weight: named ? base + 0.6 : base,
-    opacity: 0.95,
+    weight: named ? base + 0.4 : base,
+    opacity: 0.9,
   };
 }
 
-/** Imagery overlay: cyan street centerlines on ortho. */
+/** Imagery: thin luminous centerlines — ortho stays the hero. */
 export function roadStyleImagery(feature?: GeoJSON.Feature): PathOptions {
   const hier = feature?.properties?.Road_Hiera || feature?.properties?.Layer;
   const key = String(hier ?? '').trim();
   const major = key === 'Principal Arterial Street' || key === 'Express way';
   const collector = key === 'Collector Road' || key === 'Sub Arterial Street';
   return {
-    color: '#5ec8f0',
-    weight: major ? 2.6 : collector ? 2.0 : 1.5,
-    opacity: 0.92,
+    color: '#e8f7ff',
+    weight: major ? 1.8 : collector ? 1.35 : 1.05,
+    opacity: 0.88,
   };
 }
 
-/** Matched parcels on ortho — clear blue polygons (easy to see). */
+/** Matched parcels as blue polygons on ortho. */
 export function parcelImageryStyle(): PathOptions {
   return {
     color: '#1d4ed8',
-    weight: 1.4,
+    weight: 1.3,
     opacity: 0.95,
     fillColor: '#3b82f6',
-    fillOpacity: 0.32,
+    fillOpacity: 0.28,
   };
 }
 
 export const SELECTED_PARCEL_STYLE: PathOptions = {
   color: '#1e3a8a',
-  weight: 2.8,
+  weight: 2.6,
   opacity: 1,
   fillColor: '#2563eb',
-  fillOpacity: 0.5,
+  fillOpacity: 0.48,
 };
 
-/** Road-face urban blocks — outline under parcels. */
+/** Urban blocks — subtle dashed frame only. */
 export function blockStyle(): PathOptions {
   return {
-    color: '#0f766e',
-    weight: 1.1,
-    opacity: 0.45,
-    dashArray: '4 3',
+    color: '#99f6e4',
+    weight: 0.85,
+    opacity: 0.35,
+    dashArray: '5 4',
     fillColor: '#14b8a6',
-    fillOpacity: 0.03,
+    fillOpacity: 0,
   };
 }
 
-/** Five-neighborhood imagery extents. */
+/** District extents — optional chrome only. */
 export function DISTRICT_OUTLINE_STYLE(): PathOptions {
   return {
-    color: '#b45309',
-    weight: 1.6,
-    opacity: 0.85,
-    dashArray: '6 4',
-    fillColor: '#f59e0b',
-    fillOpacity: 0.02,
+    color: '#fdba74',
+    weight: 1.25,
+    opacity: 0.7,
+    dashArray: '7 5',
+    fillColor: '#fb923c',
+    fillOpacity: 0,
   };
+}
+
+/** Parcel-to-parcel route overlay roles from routeOverlayFC. */
+export function routeStyle(feature?: GeoJSON.Feature): PathOptions {
+  const role = String(feature?.properties?.role ?? '');
+  if (role === 'access') {
+    return { color: '#0f766e', weight: 2.2, opacity: 0.9, dashArray: '4 3' };
+  }
+  if (role === 'alternative' || role === 'primary-ghost') {
+    return { color: '#94a3b8', weight: 2.5, opacity: 0.45, dashArray: '7 6' };
+  }
+  if (role === 'alternative-active') {
+    return { color: '#c2410c', weight: 5, opacity: 0.92 };
+  }
+  // Primary = shortest / nearest way (bold blue).
+  return { color: '#1d4ed8', weight: 6, opacity: 0.98 };
 }

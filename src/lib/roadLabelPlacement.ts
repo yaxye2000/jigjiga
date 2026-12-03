@@ -7,6 +7,8 @@ export type NamedRoadLine = {
   name: string;
   /** GeoJSON order: [easting, northing][] */
   coords: [number, number][];
+  official: boolean;
+  length: number;
 };
 
 function lineLength(coords: [number, number][]): number {
@@ -34,9 +36,26 @@ function longestLine(geom: GeoJSON.Geometry): [number, number][] | null {
   return null;
 }
 
-/** One primary centreline per road name (longest segment wins). */
+function minLabelLength(hier: string, sample: boolean): number {
+  if (!sample) return 80;
+  if (hier === 'Principal Arterial Street' || hier === 'Express way') return 100;
+  if (hier === 'Sub Arterial Street') return 120;
+  if (hier === 'Collector Road') return 140;
+  return 220; // Local samples — only longer ones get labels
+}
+
+/** Cap sample labels so redraw stays smooth; official names always included. */
+const MAX_SAMPLE_LABELS = 90;
+
+/**
+ * One primary centreline per road name.
+ * Official names always; samples limited to longer / higher-class roads.
+ */
 export function collectNamedRoadLines(fc: GeoJSON.FeatureCollection): NamedRoadLine[] {
-  const best = new Map<string, { id: string; coords: [number, number][]; len: number }>();
+  const best = new Map<
+    string,
+    { id: string; coords: [number, number][]; len: number; official: boolean }
+  >();
 
   for (const f of fc.features) {
     const name = String(f.properties?.Road_Name ?? '').trim();
@@ -44,20 +63,37 @@ export function collectNamedRoadLines(fc: GeoJSON.FeatureCollection): NamedRoadL
     const coords = longestLine(f.geometry);
     if (!coords || coords.length < 2) continue;
     const len = lineLength(coords);
-    if (len < 80) continue;
+    const hier = String(f.properties?.Road_Hiera ?? f.properties?.Layer ?? '').trim();
+    const sample = Number(f.properties?.Sample_Road) === 1;
+    if (len < minLabelLength(hier, sample)) continue;
 
     const oid = Number(f.properties?.OBJECTID ?? f.properties?.OBJECTID_1 ?? 0);
     const prev = best.get(name);
     if (!prev || len > prev.len) {
-      best.set(name, { id: `road-${oid}`, coords, len });
+      best.set(name, {
+        id: `road-${oid}`,
+        coords,
+        len,
+        official: !sample,
+      });
     }
   }
 
-  return [...best.entries()].map(([name, v]) => ({
+  const all = [...best.entries()].map(([name, v]) => ({
     id: v.id,
     name,
     coords: v.coords,
+    official: v.official,
+    length: v.len,
   }));
+
+  const official = all.filter((r) => r.official);
+  const samples = all
+    .filter((r) => !r.official)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, MAX_SAMPLE_LABELS);
+
+  return [...official, ...samples];
 }
 
 /**
@@ -68,7 +104,6 @@ export function orientLineForLabel(coords: [number, number][]): [number, number]
   if (coords.length < 2) return coords;
   const a = coords[0];
   const b = coords[coords.length - 1];
-  // If overall run goes west, reverse so textPath flows eastward / readable
   if (b[0] < a[0]) return [...coords].reverse();
   return coords;
 }

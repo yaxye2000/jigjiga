@@ -3,7 +3,7 @@ import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { collectNamedRoadLines, orientLineForLabel } from '../lib/roadLabelPlacement';
 
-const LABEL_MIN_ZOOM = 12;
+const LABEL_MIN_ZOOM = 11;
 const PANE = 'roadLabels';
 
 type Props = {

@@ -1,28 +1,36 @@
 import type { LoadProgress } from '../hooks/useGisData';
+import { t, type Lang } from '../lib/i18n';
+import { LanguageSelect } from './LanguageSelect';
 
 type Props = {
+  lang: Lang;
+  onLangChange: (lang: Lang) => void;
   progress: LoadProgress;
   error?: string | null;
 };
 
-export function BootScreen({ progress, error }: Props) {
+export function BootScreen({ lang, onLangChange, progress, error }: Props) {
   return (
     <div className="boot">
       <div className="boot-card">
         <div className="boot-brand">JIGJIGA</div>
-        <h1>{error ? 'Could not open the map' : 'Opening your map'}</h1>
+        <div className="boot-lang">
+          <LanguageSelect lang={lang} onChange={onLangChange} label={t(lang, 'language')} />
+        </div>
+        <h1>{error ? t(lang, 'bootErrorTitle') : t(lang, 'bootOpening')}</h1>
         <p>{error || progress.label}</p>
         <div className="boot-bar">
-          <i style={{ width: `${Math.max(4, progress.pct)}%`, background: error ? '#ce4356' : undefined }} />
+          <i
+            style={{
+              width: `${Math.max(4, progress.pct)}%`,
+              background: error ? '#ce4356' : undefined,
+            }}
+          />
         </div>
         {error ? (
-          <p className="boot-hint">
-            Check your connection, then refresh. Locally run <code>npm run dev</code>. On Netlify,
-            confirm <code>centerline</code>, <code>dudahid_matched</code>, and <code>blocks</code>{' '}
-            <code>*.geojson.gz</code> files are published.
-          </p>
+          <p className="boot-hint">{t(lang, 'bootHintErr')}</p>
         ) : (
-          <p className="boot-hint">Map appears as soon as parcels download — search finishes right after.</p>
+          <p className="boot-hint">{t(lang, 'bootHintOk')}</p>
         )}
       </div>
     </div>

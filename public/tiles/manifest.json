@@ -3,7 +3,7 @@
   "crs": "EPSG:20138",
   "urlTemplate": "/tiles/{z}/{x}/{y}.jpg",
   "minZoom": 9,
-  "maxZoom": 12,
+  "maxZoom": 13,
   "tileSize": 256,
   "bounds": {
     "west": 249834.653,
@@ -11,5 +11,5 @@
     "south": 1027311.339,
     "north": 1043198.455
   },
-  "note": "Map uses mosaic GridLayer (Phase 2). Run npm run tiles and set available=true after validating XYZ against Adindan CRS.Simple."
+  "note": "Map uses HQ neighborhood canvas grid. Run npm run tiles to enable XYZ."
 }

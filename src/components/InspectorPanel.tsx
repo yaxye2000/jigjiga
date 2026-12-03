@@ -1,14 +1,23 @@
+import { useEffect, useRef } from 'react';
 import type { AddressRecord } from '../lib/addressModel';
 import { serviceLinkStatus, shortStreetAddress } from '../lib/addressModel';
+import { t, type Lang } from '../lib/i18n';
+import {
+  WORKFLOW_STEPS,
+  isStepDone,
+  workflowProgressForParcel,
+} from '../lib/projectWorkflow';
 
 type Tab = 'overview' | 'spatial' | 'services' | 'history';
 
 type Props = {
+  lang: Lang;
   address: AddressRecord | null;
   status: string;
   tab: Tab;
   onTab: (t: Tab) => void;
   onZoom: () => void;
+  focusNonce?: number;
 };
 
 function Row({ k, v }: { k: string; v: string }) {
@@ -20,130 +29,170 @@ function Row({ k, v }: { k: string; v: string }) {
   );
 }
 
-export function InspectorPanel({ address, status, tab, onTab, onZoom }: Props) {
+export function InspectorPanel({
+  lang,
+  address,
+  status,
+  tab,
+  onTab,
+  onZoom,
+  focusNonce = 0,
+}: Props) {
+  const rootRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (focusNonce < 1 || !address) return;
+    rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [focusNonce, address?.id]);
+
   return (
-    <aside className="panel detail-panel">
-      <div className="ph">Parcel identity</div>
+    <aside
+      className={`panel detail-panel${address ? ' detail-panel-active' : ''}`}
+      ref={rootRef}
+      id="parcel-identity"
+    >
+      <div className="ph">{t(lang, 'parcelIdentity')}</div>
       <div className="tabs" role="tablist">
         {(
           [
-            ['overview', 'Identity'],
-            ['spatial', 'Spatial'],
-            ['services', 'Services'],
-            ['history', 'Source'],
+            ['overview', 'tabIdentity'],
+            ['spatial', 'tabSpatial'],
+            ['services', 'tabServices'],
+            ['history', 'tabSource'],
           ] as const
-        ).map(([id, label]) => (
+        ).map(([id, key]) => (
           <button
             key={id}
             type="button"
             className={tab === id ? 'active' : ''}
             onClick={() => onTab(id)}
           >
-            {label}
+            {t(lang, key)}
           </button>
         ))}
       </div>
 
       <div className="detail">
         {!address ? (
-          <p className="sub">
-            Select a matched Dudahiddi parcel on the map, or search by file number / owner.
-          </p>
+          <p className="sub">{t(lang, 'selectHint')}</p>
         ) : (
           <>
             <div className="detail-head">
               <b>{shortStreetAddress(address)}</b>
               <span className={`status ${status}`}>{status}</span>
             </div>
-            <p className="sub">
-              {address.matched
-                ? 'Matched Dudahiddi registry parcel · searchable address'
-                : 'Not in matched registry extract'}
-            </p>
 
             {tab === 'overview' && (
               <>
-                <Row k="1. City" v={address.city} />
-                <Row k="2. Subcity" v={address.commune} />
-                <Row k="3. Street Name" v={address.street} />
-                <Row k="4. Block No" v={address.blockNo || '—'} />
-                <Row k="5. Unique Parcel ID" v={address.upi} />
-                <Row k="6. Owner" v={address.owner || '—'} />
-                <Row k="7. Phone" v={address.phone || '—'} />
-                <Row k="8. Land Use" v={address.zone} />
+                <Row k={t(lang, 'rowCity')} v={address.city} />
+                <Row k={t(lang, 'rowSubcity')} v={address.commune} />
+                <Row k={t(lang, 'rowStreet')} v={address.street} />
+                <Row k={t(lang, 'rowBlock')} v={address.blockNo || '—'} />
+                <Row k={t(lang, 'rowUpi')} v={address.upi} />
+                <Row k={t(lang, 'rowOwner')} v={address.owner || '—'} />
+                <Row k={t(lang, 'rowPhone')} v={address.phone || '—'} />
+                <Row k={t(lang, 'rowLandUse')} v={address.zone} />
                 <div className="note">
-                  Search: <b>{address.fileNo || address.siteNo}</b>
+                  {t(lang, 'searchLabel')} <b>{address.fileNo || address.siteNo}</b>
                   {address.blockNo ? (
                     <>
                       {' '}
-                      · block <b>{address.blockNo}</b>
+                      · {t(lang, 'blockLabel')} <b>{address.blockNo}</b>
                     </>
                   ) : null}
                 </div>
                 <button type="button" className="btn primary" onClick={() => onTab('spatial')}>
-                  Inspect geometry →
+                  {t(lang, 'inspectGeometry')}
                 </button>
               </>
             )}
 
             {tab === 'spatial' && (
               <>
-                <Row k="CRS" v="Adindan / UTM 38N (EPSG:20138)" />
-                <Row k="Centroid — easting (m)" v={address.lng.toFixed(2)} />
-                <Row k="Centroid — northing (m)" v={address.lat.toFixed(2)} />
-                <Row k="Street association" v={address.streetId || '—'} />
-                <Row k="Urban block" v={address.blockNo || 'Outside road face'} />
-                <Row k="Source land use" v={address.detailLan || '—'} />
+                <Row k={t(lang, 'rowCrs')} v="Adindan / UTM 38N (EPSG:20138)" />
+                <Row k={t(lang, 'rowEasting')} v={address.lng.toFixed(2)} />
+                <Row k={t(lang, 'rowNorthing')} v={address.lat.toFixed(2)} />
+                <Row k={t(lang, 'rowStreetAssoc')} v={address.streetId || '—'} />
                 <Row
-                  k="Shape area (m²)"
+                  k={t(lang, 'rowUrbanBlock')}
+                  v={address.blockNo || t(lang, 'outsideRoadFace')}
+                />
+                <Row k={t(lang, 'rowSourceLandUse')} v={address.detailLan || '—'} />
+                <Row
+                  k={t(lang, 'rowShapeArea')}
                   v={address.shapeArea != null ? address.shapeArea.toFixed(1) : '—'}
                 />
-                <div className="note warning">
-                  Geometries are native Adindan metres from Dudahid_Matched_Only — not reprojected.
-                </div>
+                <div className="note warning">{t(lang, 'spatialNote')}</div>
               </>
             )}
 
             {tab === 'services' && (
               <>
-                <Row k="Join key — parcel UPI" v={address.upi} />
-                <Row k="1. Property tax" v={serviceLinkStatus()} />
-                <Row k="2. Building permit" v={serviceLinkStatus()} />
-                <Row k="3. Water service" v={serviceLinkStatus()} />
-                <Row k="4. Waste collection" v={serviceLinkStatus()} />
-                <div className="note warning">
-                  Civic systems are not connected in this build. No simulated link statuses.
-                </div>
+                <Row k={t(lang, 'rowJoinKey')} v={address.upi} />
+                <Row k={t(lang, 'rowTax')} v={serviceLinkStatus()} />
+                <Row k={t(lang, 'rowPermit')} v={serviceLinkStatus()} />
+                <Row k={t(lang, 'rowWater')} v={serviceLinkStatus()} />
+                <Row k={t(lang, 'rowWaste')} v={serviceLinkStatus()} />
+                <div className="note warning">{t(lang, 'servicesNote')}</div>
               </>
             )}
 
             {tab === 'history' && (
-              <div className="timeline">
-                <div>
-                  <b>Matched registry record</b>
-                  <div className="sub">RECORD_ID {address.objectId}</div>
+              <div className="workflow">
+                <div className="workflow-head">
+                  <b>{t(lang, 'wfHeading')}</b>
+                  <p className="sub">{t(lang, 'wfSubheading')}</p>
                 </div>
-                <div>
-                  <b>Source layer</b>
-                  <div className="sub">Dudahid_Matched_Only · EPSG:20138</div>
-                </div>
-                <div>
-                  <b>Owner on file</b>
-                  <div className="sub">{address.owner || '—'}</div>
-                </div>
-                <div>
-                  <b>Street association</b>
-                  <div className="sub">Nearest centerline · {address.street}</div>
-                </div>
-                <div>
-                  <b>Registry note</b>
-                  <div className="sub">{address.issue}</div>
-                </div>
+
+                <ol className="workflow-steps">
+                  {(() => {
+                    const progress = workflowProgressForParcel(address.matched);
+                    return WORKFLOW_STEPS.map((step) => {
+                    const done = isStepDone(step.id, progress.completedThrough);
+                    const current = progress.current === step.id;
+                    const state = done ? 'done' : current ? 'current' : 'pending';
+                    const badge =
+                      state === 'done'
+                        ? t(lang, 'wfDone')
+                        : state === 'current'
+                          ? t(lang, 'wfCurrent')
+                          : t(lang, 'wfPending');
+                    return (
+                      <li key={step.id} className={`workflow-step workflow-step-${state}`}>
+                        <div className="workflow-step-top">
+                          <span className="workflow-num">{step.id}</span>
+                          <span className={`workflow-badge workflow-badge-${state}`}>{badge}</span>
+                        </div>
+                        <b>{t(lang, step.titleKey)}</b>
+                        <div className="sub">{t(lang, step.detailKey)}</div>
+                        {step.id === '07' && address.matched ? (
+                          <div className="workflow-evidence">
+                            Dudahid_Matched_Only · RECORD_ID {address.objectId} · EPSG:20138
+                          </div>
+                        ) : null}
+                        {step.id === '04' && address.street ? (
+                          <div className="workflow-evidence">
+                            {t(lang, 'nearestCenterline')} · {address.street}
+                          </div>
+                        ) : null}
+                        {step.id === '05' && (address.blockNo || address.upi) ? (
+                          <div className="workflow-evidence">
+                            {[address.blockNo, address.upi].filter(Boolean).join(' · ')}
+                          </div>
+                        ) : null}
+                        {step.id === '06' && address.matched ? (
+                          <div className="workflow-evidence">MATCHED · {address.status}</div>
+                        ) : null}
+                      </li>
+                    );
+                    });
+                  })()}
+                </ol>
               </div>
             )}
 
             <button type="button" className="btn primary full" onClick={onZoom}>
-              ⌖ Zoom to this address
+              ⌖ {t(lang, 'zoomAddress')}
             </button>
           </>
         )}
