@@ -24,12 +24,12 @@ import { RoadLabels } from './RoadLabels';
 /** City-wide overview. */
 export const CITY_OVERVIEW_ZOOM = 11;
 /** Focus when searching / zooming to a digitised parcel. */
-export const PARCEL_FOCUS_ZOOM = 12;
+export const PARCEL_FOCUS_ZOOM = 11;
 /**
- * Ortho ImageOverlays stretched past ~5k CSS px often paint black in Chromium.
- * Zoom 12 ≈ 2 m/px keeps Dudahiddi imagery under that limit.
+ * Ortho ImageOverlays stretched past ~2–3k CSS px often paint black half-tiles
+ * in Chromium. Zoom 11 ≈ 4 m/px keeps Dudahiddi under that limit.
  */
-export const ORTHO_MAX_ZOOM = 12;
+export const ORTHO_MAX_ZOOM = 11;
 
 export type LayerToggles = {
   landuse: boolean;

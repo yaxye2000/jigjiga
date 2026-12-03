@@ -7,7 +7,7 @@ import fs from 'fs'
 import path from 'path'
 
 const orthoDir = path.join('public', 'ortho')
-const MAX_EDGE = 4096
+const MAX_EDGE = 2048
 const names = ['Dudahiddi', 'Laaca', 'Qoordheere', 'Garabcase', 'Kaaraamardha']
 
 const manPath = path.join(orthoDir, 'manifest.json')
