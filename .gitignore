@@ -1,0 +1,21 @@
+node_modules/
+dist/
+deploy-dist/
+.DS_Store
+*.log
+.netlify/
+.agents/
+
+# Heavy ArcGIS sources stay outside the repo; web overviews live in public/ortho/
+Updates.gdb/
+*.gdb/
+tmp-ortho/
+*.tif
+*.tiff
+*.img
+*.ecw
+*.jp2
+public/ortho/*.wld
+public/ortho/*.aux.xml
+# Prefer JPEG web overviews in git (PNG masters exceed GitHub 100MB limit)
+public/ortho/*.png

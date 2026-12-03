@@ -1,0 +1,55 @@
+{
+  "crs": "EPSG:20138",
+  "tiles": [
+    {
+      "id": "Dudahiddi",
+      "east": 258390.781,
+      "url": "/ortho/Dudahiddi.jpg",
+      "north": 1041076.52,
+      "height": 11524,
+      "width": 14325,
+      "south": 1034193.481,
+      "west": 249834.653
+    },
+    {
+      "id": "Garabcase",
+      "east": 268380.795,
+      "url": "/ortho/Garabcase.jpg",
+      "north": 1034193.631,
+      "height": 5589,
+      "width": 8907,
+      "south": 1027516.5,
+      "west": 257740.807
+    },
+    {
+      "id": "Kaaraamardha",
+      "east": 259083.161,
+      "url": "/ortho/Kaaraamardha.jpg",
+      "north": 1035983.188,
+      "height": 7259,
+      "width": 7685,
+      "south": 1027311.339,
+      "west": 249902.442
+    },
+    {
+      "id": "Laaca",
+      "east": 272127.89,
+      "url": "/ortho/Laaca.jpg",
+      "north": 1041957.337,
+      "height": 9624,
+      "width": 11087,
+      "south": 1030460.123,
+      "west": 258883.525
+    },
+    {
+      "id": "Qoordheere",
+      "east": 265140.629,
+      "url": "/ortho/Qoordheere.jpg",
+      "north": 1043198.455,
+      "height": 7558,
+      "width": 8244,
+      "south": 1034169.74,
+      "west": 255292.765
+    }
+  ]
+}

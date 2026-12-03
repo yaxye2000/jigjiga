@@ -1,0 +1,42 @@
+{
+  "name": "jigjiga-addressing",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "blocks": "node scripts/build-blocks.mjs"
+  },
+  "dependencies": {
+    "@turf/area": "^7.5.1",
+    "@turf/bbox": "^7.5.1",
+    "@turf/boolean-point-in-polygon": "^7.5.1",
+    "@turf/buffer": "^7.5.1",
+    "@turf/clean-coords": "^7.5.1",
+    "@turf/combine": "^7.5.1",
+    "@turf/difference": "^7.5.1",
+    "@turf/flatten": "^7.5.1",
+    "@turf/helpers": "^7.5.1",
+    "@turf/polygonize": "^7.5.1",
+    "@turf/truncate": "^7.5.1",
+    "@turf/unkink-polygon": "^7.5.1",
+    "fflate": "^0.8.3",
+    "leaflet": "^1.9.4",
+    "proj4": "^2.23.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-leaflet": "^4.2.1"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/leaflet": "^1.9.15",
+    "@types/proj4": "^2.5.6",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.6.3",
+    "vite": "^5.4.11"
+  }
+}
