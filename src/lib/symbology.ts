@@ -61,46 +61,47 @@ export function roadStyle(feature?: GeoJSON.Feature): PathOptions {
   };
 }
 
-/** Imagery: thin luminous centerlines — ortho stays the hero. */
+/** Imagery: thin white centerlines — ortho stays the hero. */
 export function roadStyleImagery(feature?: GeoJSON.Feature): PathOptions {
   const hier = feature?.properties?.Road_Hiera || feature?.properties?.Layer;
   const key = String(hier ?? '').trim();
   const major = key === 'Principal Arterial Street' || key === 'Express way';
   const collector = key === 'Collector Road' || key === 'Sub Arterial Street';
   return {
-    color: '#e8f7ff',
-    weight: major ? 1.8 : collector ? 1.35 : 1.05,
-    opacity: 0.88,
+    color: '#ffffff',
+    weight: major ? 1.7 : collector ? 1.25 : 1.0,
+    opacity: 0.92,
   };
 }
 
-/** Matched parcels as blue polygons on ortho. */
+/** Matched parcels — solid blue polygons, easy to read on ortho. */
 export function parcelImageryStyle(): PathOptions {
   return {
     color: '#1d4ed8',
-    weight: 1.3,
-    opacity: 0.95,
-    fillColor: '#3b82f6',
-    fillOpacity: 0.28,
+    weight: 1.2,
+    opacity: 1,
+    fillColor: '#2563eb',
+    fillOpacity: 0.55,
   };
 }
 
+/** Selected parcel — fuller blue so the pick is obvious. */
 export const SELECTED_PARCEL_STYLE: PathOptions = {
   color: '#1e3a8a',
   weight: 2.6,
   opacity: 1,
-  fillColor: '#2563eb',
-  fillOpacity: 0.48,
+  fillColor: '#3b82f6',
+  fillOpacity: 0.75,
 };
 
-/** Urban blocks — subtle dashed frame only. */
+/** Urban blocks — very light dashed frame only. */
 export function blockStyle(): PathOptions {
   return {
-    color: '#99f6e4',
-    weight: 0.85,
-    opacity: 0.35,
+    color: '#e2e8f0',
+    weight: 0.7,
+    opacity: 0.28,
     dashArray: '5 4',
-    fillColor: '#14b8a6',
+    fillColor: '#e2e8f0',
     fillOpacity: 0,
   };
 }

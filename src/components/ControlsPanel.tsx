@@ -79,15 +79,15 @@ export function ControlsPanel({
         </label>
         <div className="legend">
           <div className="legend-item">
-            <span className="swatch" style={{ background: '#3b82f6', opacity: 0.55 }} />
+            <span className="swatch" style={{ background: '#2563eb', opacity: 0.75 }} />
             {t(lang, 'legendParcels')}
           </div>
           <div className="legend-item">
-            <span className="swatch line" style={{ background: '#e8f7ff' }} />
+            <span className="swatch line" style={{ background: '#ffffff' }} />
             {t(lang, 'legendRoads')}
           </div>
           <div className="legend-item">
-            <span className="swatch line" style={{ background: '#99f6e4', borderStyle: 'dashed' }} />
+            <span className="swatch line" style={{ background: '#e2e8f0', borderStyle: 'dashed' }} />
             {t(lang, 'legendBlocks')}
           </div>
           <div className="legend-item">

@@ -1,4 +1,5 @@
 import { inDudahiddi } from './dudahiddi';
+import { sampleRoadName } from './dudahiddiRoadNames';
 
 /** Honest registry status — no synthetic field-verification theatre. */
 export type VerifyStatus = 'MATCHED' | 'UNMATCHED';
@@ -168,17 +169,7 @@ export function featureCentroid(geom: GeoJSON.Geometry | null): [number, number]
 }
 
 function roadShortCode(hier: string, objectId: number): string {
-  const prefix =
-    hier === 'Principal Arterial Street'
-      ? 'Art'
-      : hier === 'Sub Arterial Street'
-        ? 'SubArt'
-        : hier === 'Collector Road'
-          ? 'Coll'
-          : hier === 'Express way'
-            ? 'Exp'
-            : 'Local';
-  return `${prefix} ${objectId}`;
+  return sampleRoadName(hier, objectId);
 }
 
 function padSite(n: number): string {

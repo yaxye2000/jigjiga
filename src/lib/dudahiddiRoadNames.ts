@@ -49,7 +49,7 @@ export const DUDAHIDDI_NAMED_ROADS: NamedRoad[] = [
   { objectId: 1646, name: 'Wadada Referalka' },
 ];
 
-/** Extra Somali-style sample stems (cycled for unnamed majors). */
+/** Somali-style sample stems — never expose raw GIS OBJECTIDs in the UI. */
 const SAMPLE_STEMS = [
   'Suuqa',
   'Iskuulka',
@@ -71,6 +71,16 @@ const SAMPLE_STEMS = [
   'Degmada',
   'Xaafadda',
   'Suuqyada',
+  'Ifiin',
+  'Barwaaqo',
+  'Horumar',
+  'Midnimo',
+  'Danwadaag',
+  'Horseed',
+  'Towfiiq',
+  'Kulmiye',
+  'Nasteexo',
+  'Guul',
 ] as const;
 
 const nameByObjectId = (() => {
@@ -94,13 +104,17 @@ function hierarchyPrefix(hier: string): string {
   return 'Jidka';
 }
 
-/** Sample display name for an unnamed centerline (unique per OBJECTID). */
+/**
+ * Sample display name — stem + short serial (01–99), never the raw OBJECTID.
+ * Example: "Jidka Geedka 12" not "Jidka 358".
+ */
 export function sampleRoadName(hierarchy: string, objectId: number): string {
   const hier = hierarchy.trim() || 'Local Road';
   const prefix = hierarchyPrefix(hier);
-  if (hier === 'Local Road') return `${prefix} ${objectId}`;
-  const stem = SAMPLE_STEMS[Math.abs(objectId) % SAMPLE_STEMS.length];
-  return `${prefix} ${stem} ${objectId}`;
+  const id = Math.abs(Number.isFinite(objectId) ? objectId : 0);
+  const stem = SAMPLE_STEMS[id % SAMPLE_STEMS.length];
+  const serial = String((id % 99) + 1).padStart(2, '0');
+  return `${prefix} ${stem} ${serial}`;
 }
 
 /** Stamp official + sample Road_Name on every centerline for labels/search. */

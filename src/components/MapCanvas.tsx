@@ -602,10 +602,10 @@ export function MapCanvas({
             center={[selected.lat, selected.lng]}
             radius={7}
             pathOptions={{
-              color: '#1e3a8a',
-              weight: 2.5,
-              fillColor: '#2563eb',
-              fillOpacity: 0.95,
+              color: '#ffffff',
+              weight: 2,
+              fillColor: '#38bdf8',
+              fillOpacity: 0.85,
             }}
           />
         )}
