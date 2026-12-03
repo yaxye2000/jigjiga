@@ -2,8 +2,12 @@ import L from 'leaflet';
 import type { OrthoTile } from './orthoBasemap';
 
 const SAND = '#d6c7a8';
-/** Bump when HQ presentation orthos are rebuilt. */
-const ORTHO_CACHE = 'presentation-v2-alpha';
+/** Bump when ortho compositing / assets change. */
+const ORTHO_CACHE = 'presentation-v3-mosaic-first';
+
+/** Matches scripts/ortho-presentation.mjs sand punch (near-match for JPEG). */
+const SAND_RGB = { r: 214, g: 199, b: 168 };
+const SAND_TOL = 18;
 
 type OrthoGridOptions = L.GridLayerOptions & {
   mosaic: OrthoTile | null;
@@ -30,23 +34,58 @@ function intersects(
   return !(east <= a.west || west >= a.east || north <= a.south || south >= a.north);
 }
 
+/**
+ * JPEG orthos bake nodata as opaque sand. Punch that to transparent so
+ * overlapping neighborhood rects cannot paint sand over real imagery.
+ */
+function punchSandToTransparent(img: HTMLImageElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    return c;
+  }
+  ctx.drawImage(img, 0, 0);
+  const imageData = ctx.getImageData(0, 0, c.width, c.height);
+  const d = imageData.data;
+  const { r: sr, g: sg, b: sb } = SAND_RGB;
+  for (let i = 0; i < d.length; i += 4) {
+    if (
+      Math.abs(d[i] - sr) <= SAND_TOL &&
+      Math.abs(d[i + 1] - sg) <= SAND_TOL &&
+      Math.abs(d[i + 2] - sb) <= SAND_TOL
+    ) {
+      d[i + 3] = 0;
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+  return c;
+}
+
+type DrawSource = HTMLImageElement | HTMLCanvasElement;
+
 function drawNeighborhood(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: DrawSource,
   tile: OrthoTile,
   tileWest: number,
   tileEast: number,
   tileSouth: number,
   tileNorth: number,
 ) {
+  const naturalWidth = img instanceof HTMLImageElement ? img.naturalWidth : img.width;
+  const naturalHeight = img instanceof HTMLImageElement ? img.naturalHeight : img.height;
   const worldW = tile.east - tile.west;
   const worldH = tile.north - tile.south;
-  if (worldW <= 0 || worldH <= 0 || !img.naturalWidth) return;
+  if (worldW <= 0 || worldH <= 0 || !naturalWidth) return;
 
-  const sx0 = ((tileWest - tile.west) / worldW) * img.naturalWidth;
-  const sx1 = ((tileEast - tile.west) / worldW) * img.naturalWidth;
-  const sy0 = ((tile.north - tileNorth) / worldH) * img.naturalHeight;
-  const sy1 = ((tile.north - tileSouth) / worldH) * img.naturalHeight;
+  const sx0 = ((tileWest - tile.west) / worldW) * naturalWidth;
+  const sx1 = ((tileEast - tile.west) / worldW) * naturalWidth;
+  const sy0 = ((tile.north - tileNorth) / worldH) * naturalHeight;
+  const sy1 = ((tile.north - tileSouth) / worldH) * naturalHeight;
 
   const fullSw = sx1 - sx0;
   const fullSh = sy1 - sy0;
@@ -54,8 +93,8 @@ function drawNeighborhood(
 
   const csx0 = Math.max(0, sx0);
   const csy0 = Math.max(0, sy0);
-  const csx1 = Math.min(img.naturalWidth, sx1);
-  const csy1 = Math.min(img.naturalHeight, sy1);
+  const csx1 = Math.min(naturalWidth, sx1);
+  const csy1 = Math.min(naturalHeight, sy1);
   if (csx1 <= csx0 || csy1 <= csy0) return;
 
   const dLeft = ((csx0 - sx0) / fullSw) * 256;
@@ -79,8 +118,8 @@ function drawNeighborhood(
 }
 
 /**
- * Canvas grid compositing HQ neighborhood orthos (Adindan metres).
- * Sand fill only where no neighborhood covers the tile.
+ * Canvas grid compositing orthos (Adindan metres).
+ * Mosaic is the continuous base; neighborhood JPGs sharpen on top with sand punched out.
  */
 const OrthoMosaicGrid = L.GridLayer.extend({
   initialize(options: OrthoGridOptions) {
@@ -88,7 +127,7 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     L.GridLayer.prototype.initialize.call(this, options);
     this._mosaic = options.mosaic;
     this._neighborhoods = options.neighborhoods ?? [];
-    this._images = new Map<string, HTMLImageElement>();
+    this._images = new Map<string, DrawSource>();
     this._ready = null as Promise<void> | null;
   },
 
@@ -97,14 +136,15 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     const jobs: Promise<void>[] = [];
     const neighborhoods = this._neighborhoods as OrthoTile[];
     const mosaic = this._mosaic as OrthoTile | null;
+    const store = this._images as Map<string, DrawSource>;
 
-    // Prefer sharper neighborhood masters over the overview mosaic.
-    for (const t of neighborhoods) {
-      const url = `${t.url}?v=${ORTHO_CACHE}-${t.width ?? 0}x${t.height ?? 0}`;
+    if (mosaic) {
+      const url = `${mosaic.url}?v=${ORTHO_CACHE}-${mosaic.width ?? 0}x${mosaic.height ?? 0}`;
       jobs.push(
         loadImage(url)
           .then((img) => {
-            (this._images as Map<string, HTMLImageElement>).set(t.id, img);
+            // Keep mosaic sand outside footprints (honest empty), punch only for overlays.
+            store.set('__mosaic__', img);
           })
           .catch(() => {
             /* skip */
@@ -112,12 +152,12 @@ const OrthoMosaicGrid = L.GridLayer.extend({
       );
     }
 
-    if (mosaic) {
-      const url = `${mosaic.url}?v=${ORTHO_CACHE}-${mosaic.width ?? 0}x${mosaic.height ?? 0}`;
+    for (const t of neighborhoods) {
+      const url = `${t.url}?v=${ORTHO_CACHE}-${t.width ?? 0}x${t.height ?? 0}`;
       jobs.push(
         loadImage(url)
           .then((img) => {
-            (this._images as Map<string, HTMLImageElement>).set('__mosaic__', img);
+            store.set(t.id, punchSandToTransparent(img));
           })
           .catch(() => {
             /* skip */
@@ -133,7 +173,8 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 256;
-    const ctx = canvas.getContext('2d', { alpha: false });
+    // Alpha true so punched neighborhood overlays composite cleanly over mosaic.
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) {
       setTimeout(() => done(undefined, canvas), 0);
       return canvas;
@@ -158,24 +199,21 @@ const OrthoMosaicGrid = L.GridLayer.extend({
         const tileSouth = b.getSouth();
         const tileNorth = b.getNorth();
 
-        const images = this._images as Map<string, HTMLImageElement>;
+        const images = this._images as Map<string, DrawSource>;
         const neighborhoods = this._neighborhoods as OrthoTile[];
-        let drew = false;
+        const mosaic = this._mosaic as OrthoTile | null;
+        const mImg = images.get('__mosaic__');
+
+        // Continuous stitched base first — avoids sand rectangles wiping neighbors.
+        if (mosaic && mImg) {
+          drawNeighborhood(ctx, mImg, mosaic, tileWest, tileEast, tileSouth, tileNorth);
+        }
 
         for (const t of neighborhoods) {
           if (!intersects(t, tileWest, tileEast, tileSouth, tileNorth)) continue;
           const img = images.get(t.id);
           if (!img) continue;
           drawNeighborhood(ctx, img, t, tileWest, tileEast, tileSouth, tileNorth);
-          drew = true;
-        }
-
-        if (!drew) {
-          const mosaic = this._mosaic as OrthoTile | null;
-          const mImg = images.get('__mosaic__');
-          if (mosaic && mImg) {
-            drawNeighborhood(ctx, mImg, mosaic, tileWest, tileEast, tileSouth, tileNorth);
-          }
         }
       } catch {
         /* keep sand */
