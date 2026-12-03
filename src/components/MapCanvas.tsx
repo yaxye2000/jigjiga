@@ -179,6 +179,18 @@ function FlyToPoint({
   return null;
 }
 
+/** Dedicated pane under vectors so ortho never composites as black over canvas. */
+function EnsureOrthoPane() {
+  const map = useMap();
+  useEffect(() => {
+    if (!map.getPane('orthoPane')) {
+      const pane = map.createPane('orthoPane');
+      pane.style.zIndex = '350';
+    }
+  }, [map]);
+  return null;
+}
+
 function BasemapBridge({
   basemap,
   underlay,
@@ -316,11 +328,12 @@ export function MapCanvas({
         preferCanvas
         zoomControl
       >
+        <EnsureOrthoPane />
         <BasemapBridge basemap={basemap} underlay={underlay} />
         <RestoreOrFitOverview layer={digitizedFC} />
         <PersistMapView />
         <FlyToSelection address={selected} flyNonce={flyNonce} />
-        <FlyToPoint point={roadFly} flyNonce={roadFlyNonce} zoom={14} />
+        <FlyToPoint point={roadFly} flyNonce={roadFlyNonce} zoom={PARCEL_FOCUS_ZOOM} />
 
         {basemap === 'ortho' &&
           orthoTiles.map((t) => (
@@ -333,6 +346,7 @@ export function MapCanvas({
               ]}
               opacity={1}
               zIndex={1}
+              pane="orthoPane"
             />
           ))}
 

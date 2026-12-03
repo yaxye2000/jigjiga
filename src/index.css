@@ -172,7 +172,14 @@ header .right {
 }
 .leaflet-map {
   position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
-  background: #d6c7a8;
+  background: #cbb892;
+}
+.leaflet-container {
+  background: #cbb892 !important;
+}
+.leaflet-orthoPane-pane,
+.leaflet-pane.leaflet-orthoPane-pane {
+  z-index: 350;
 }
 /* Prefer smooth resampling when ortho PNGs are scaled on screen */
 .leaflet-image-layer,
