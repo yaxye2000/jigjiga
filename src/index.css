@@ -288,19 +288,19 @@ header .right {
   user-select: none;
 }
 .road-flow-label--major {
-  font-size: 13px;
-  stroke-width: 3.2px;
+  font-size: 9px;
+  stroke-width: 2.2px;
 }
 .road-flow-label--mid {
-  font-size: 10.5px;
-  stroke-width: 2.6px;
+  font-size: 7.5px;
+  stroke-width: 1.8px;
   font-weight: 700;
 }
 .road-flow-label--small {
-  font-size: 8.5px;
-  stroke-width: 2.1px;
+  font-size: 6.5px;
+  stroke-width: 1.5px;
   font-weight: 650;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .bar {
