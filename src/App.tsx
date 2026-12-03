@@ -340,6 +340,5 @@ export default function App() {
         </div>
       ) : null}
     </div>
-    </AccessGate>
   );
 }
