@@ -106,17 +106,24 @@ function hierarchyPrefix(hier: string): string {
   return 'Jidka';
 }
 
+/** Strip trailing serials so map/search show names only (e.g. "Jidka Kulmiye" not "… 1721"). */
+export function roadNameOnly(name: string): string {
+  return String(name ?? '')
+    .replace(/\s+\d[\d\s\-./]*$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
- * Sample display name — stem + short serial (01–99), never the raw OBJECTID.
- * Example: "Jidka Geedka 12" not "Jidka 358".
+ * Sample display name — prefix + stem only (no numbers), never the raw OBJECTID.
+ * Example: "Jidka Geedka" not "Jidka Geedka 12".
  */
 export function sampleRoadName(hierarchy: string, objectId: number): string {
   const hier = hierarchy.trim() || 'Local Road';
   const prefix = hierarchyPrefix(hier);
   const id = Math.abs(Number.isFinite(objectId) ? objectId : 0);
   const stem = SAMPLE_STEMS[id % SAMPLE_STEMS.length];
-  const serial = String((id % 99) + 1).padStart(2, '0');
-  return `${prefix} ${stem} ${serial}`;
+  return `${prefix} ${stem}`;
 }
 
 /** Stamp official + sample Road_Name on every centerline for labels/search. */
@@ -135,7 +142,7 @@ export function applyDudahiddiRoadNames(
           ...f,
           properties: {
             ...p,
-            Road_Name: official,
+            Road_Name: roadNameOnly(official),
             Named_Road: 1,
             Sample_Road: 0,
           },
@@ -146,7 +153,7 @@ export function applyDudahiddiRoadNames(
         ...f,
         properties: {
           ...p,
-          Road_Name: sample,
+          Road_Name: roadNameOnly(sample),
           Named_Road: 1,
           Sample_Road: 1,
         },
@@ -200,7 +207,8 @@ export function buildNamedRoadAddresses(
 
   // Sample-named roads for search — include Dudahiddi locals; majors elsewhere.
   for (const road of roads) {
-    if (seen.has(road.name)) continue;
+    const cleanName = roadNameOnly(road.name);
+    if (!cleanName || seen.has(cleanName)) continue;
     const official = dudahiddiRoadName(road.objectId);
     if (official) continue;
     const hier = road.hierarchy || 'Local Road';
@@ -209,11 +217,11 @@ export function buildNamedRoadAddresses(
     const mid = line[Math.floor(line.length / 2)];
     const inDudah = inDudahiddi(mid[0], mid[1]);
     if (hier === 'Local Road' && !inDudah) continue;
-    seen.add(road.name);
+    seen.add(cleanName);
     out.push({
       id: `ROAD-${road.objectId}`,
       objectId: road.objectId,
-      name: road.name,
+      name: cleanName,
       hierarchy: hier,
       lng: mid[0],
       lat: mid[1],

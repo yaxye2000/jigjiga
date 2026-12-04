@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { AddressRecord } from '../lib/addressModel';
 import { shortStreetAddress } from '../lib/addressModel';
 import { t, type Lang } from '../lib/i18n';
-import type { RouteResult } from '../lib/routeNetwork';
+import { routeTravelMinutes, type RouteResult } from '../lib/routeNetwork';
 
 type Props = {
   lang: Lang;
@@ -108,17 +108,22 @@ function resolveId(
   query: string,
   addresses: AddressRecord[],
 ): string | null {
-  if (currentId) return currentId;
-  const hits = matchParcels(addresses, query);
-  if (!hits.length) return null;
-  const q = query.trim().toLowerCase();
-  const exact = hits.find(
-    (a) =>
-      a.id.toLowerCase() === q ||
-      a.upi.toLowerCase() === q ||
-      a.fileNo.toLowerCase() === q,
-  );
-  return (exact ?? hits[0]).id;
+  const q = query.trim();
+  // Prefer what the user typed (e.g. DH-00290) over a stale "picked" chip.
+  if (q) {
+    const hits = matchParcels(addresses, q);
+    if (!hits.length) return currentId;
+    const ql = q.toLowerCase();
+    const exact = hits.find(
+      (a) =>
+        a.id.toLowerCase() === ql ||
+        a.upi.toLowerCase() === ql ||
+        a.fileNo.toLowerCase() === ql ||
+        a.blockNo.toLowerCase() === ql,
+    );
+    return (exact ?? hits[0]).id;
+  }
+  return currentId;
 }
 
 export function RoutePanel({
@@ -169,10 +174,6 @@ export function RoutePanel({
       setToQ('');
     }
     if (!resolvedFrom || !resolvedTo) return;
-    if (resolvedFrom === resolvedTo) {
-      onCompute(resolvedFrom, resolvedTo);
-      return;
-    }
     onCompute(resolvedFrom, resolvedTo);
   }
 
@@ -193,7 +194,11 @@ export function RoutePanel({
         addresses={addresses}
         value={from}
         query={fromQ}
-        onQuery={setFromQ}
+        onQuery={(q) => {
+          setFromQ(q);
+          // Typing a new search replaces the previous pick.
+          if (q.trim()) setFromId(null);
+        }}
         onPick={(a) => {
           setFromId(a.id);
           setFromQ('');
@@ -207,7 +212,10 @@ export function RoutePanel({
         addresses={addresses}
         value={to}
         query={toQ}
-        onQuery={setToQ}
+        onQuery={(q) => {
+          setToQ(q);
+          if (q.trim()) setToId(null);
+        }}
         onPick={(a) => {
           setToId(a.id);
           setToQ('');
@@ -235,11 +243,23 @@ export function RoutePanel({
 
       {routeResult ? (
         <div className="route-results">
-          <div className="note">
-            {t(lang, 'routeNearestA', { name: routeResult.accessA.roadName })}
-            <br />
-            {t(lang, 'routeNearestB', { name: routeResult.accessB.roadName })}
-          </div>
+          {(() => {
+            const active =
+              activeRoute === 'alternative' && routeResult.alternative
+                ? routeResult.alternative
+                : routeResult.primary;
+            const eta = routeTravelMinutes(active.lengthM);
+            const metres = Math.round(active.lengthM).toLocaleString();
+            return (
+              <div className="route-metrics">
+                <div>
+                  <b>{t(lang, 'routeDistance', { m: metres })}</b>
+                </div>
+                <div>{t(lang, 'routeWalk', { min: String(eta.walkMin) })}</div>
+                <div>{t(lang, 'routeDrive', { min: String(eta.driveMin) })}</div>
+              </div>
+            );
+          })()}
 
           <label className="route-option">
             <input
@@ -252,8 +272,6 @@ export function RoutePanel({
               <b>{t(lang, 'routePrimary')}</b>
               {' · '}
               {Math.round(routeResult.primary.lengthM).toLocaleString()} m
-              <br />
-              <small>{routeResult.primary.roadNames.join(' → ')}</small>
             </span>
           </label>
 
@@ -269,13 +287,9 @@ export function RoutePanel({
                 <b>{t(lang, 'routeAlternative')}</b>
                 {' · '}
                 {Math.round(routeResult.alternative.lengthM).toLocaleString()} m
-                <br />
-                <small>{routeResult.alternative.roadNames.join(' → ')}</small>
               </span>
             </label>
-          ) : (
-            <div className="note">{t(lang, 'routeNoAlternative')}</div>
-          )}
+          ) : null}
         </div>
       ) : null}
     </div>

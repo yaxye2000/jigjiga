@@ -192,7 +192,7 @@ export function buildRoads(fc: GeoJSON.FeatureCollection): RoadRecord[] {
     const p = (f.properties ?? {}) as Record<string, unknown>;
     const oid = Number(p.OBJECTID ?? p.OBJECTID_1 ?? i + 1);
     const hier = String(p.Road_Hiera ?? p.Layer ?? '').trim();
-    const named = String(p.Road_Name ?? '').trim();
+    const named = streetDisplayName(String(p.Road_Name ?? '').trim());
     const geom = f.geometry;
     const lines: [number, number][][] =
       geom?.type === 'LineString'
@@ -326,12 +326,12 @@ function addressFromParcel(
   const owner = String(p.Owner ?? p.OWNER_FULL_NAME ?? '').trim();
   const fileNo = String(p.File_No ?? p.FILE_NO_RAW ?? p.Site_No ?? '').trim();
   const phone = String(p.Phone ?? p.PHONE ?? '').trim();
-  const namedStreet = String(p.Street_Name ?? '').trim();
+  const namedStreet = streetDisplayName(String(p.Street_Name ?? '').trim());
   const siteNo = fileNo || String(p.Site_No ?? oid);
   const streetName =
     namedStreet ||
-    snap?.road.officialName ||
-    snap?.road.name ||
+    streetDisplayName(snap?.road.officialName || '') ||
+    streetDisplayName(snap?.road.name || '') ||
     'Unassigned access';
   return {
     id: matched ? `DH-${padSite(oid)}` : `JJG-${padSite(oid)}`,
@@ -417,8 +417,17 @@ export async function buildAddressesAsync(
   return out;
 }
 
+/** Display street/road name only — never append site, file, or serial numbers. */
+export function streetDisplayName(name: string): string {
+  return String(name ?? '')
+    .replace(/\s+\d[\d\s\-./]*$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Street/road name for UI (no site number). */
 export function shortStreetAddress(a: AddressRecord): string {
-  return `${a.street} ${a.siteNo}`;
+  return streetDisplayName(a.street) || a.street;
 }
 
 /** Civic systems are not connected in this build. */

@@ -27,6 +27,7 @@ import {
   zoneStyle,
 } from '../lib/symbology';
 import {
+  ROUTE_ACCESS_DRAW_MAX_M,
   routeOverlayFC,
   type RouteResult,
 } from '../lib/routeNetwork';
@@ -586,6 +587,55 @@ export function MapCanvas({
             style={routeStyle}
             interactive={false}
           />
+        ) : null}
+
+        {routeResult ? (
+          <>
+            <CircleMarker
+              center={[routeResult.fromPoint[1], routeResult.fromPoint[0]]}
+              radius={8}
+              pathOptions={{
+                color: '#ffffff',
+                weight: 2,
+                fillColor: '#16a34a',
+                fillOpacity: 0.95,
+              }}
+            />
+            <CircleMarker
+              center={[routeResult.toPoint[1], routeResult.toPoint[0]]}
+              radius={8}
+              pathOptions={{
+                color: '#ffffff',
+                weight: 2,
+                fillColor: '#dc2626',
+                fillOpacity: 0.95,
+              }}
+            />
+            {routeResult.accessA.distM <= ROUTE_ACCESS_DRAW_MAX_M ? (
+              <CircleMarker
+                center={[routeResult.accessA.point[1], routeResult.accessA.point[0]]}
+                radius={3}
+                pathOptions={{
+                  color: '#16a34a',
+                  weight: 1.5,
+                  fillColor: '#bbf7d0',
+                  fillOpacity: 0.9,
+                }}
+              />
+            ) : null}
+            {routeResult.accessB.distM <= ROUTE_ACCESS_DRAW_MAX_M ? (
+              <CircleMarker
+                center={[routeResult.accessB.point[1], routeResult.accessB.point[0]]}
+                radius={3}
+                pathOptions={{
+                  color: '#dc2626',
+                  weight: 1.5,
+                  fillColor: '#fecaca',
+                  fillOpacity: 0.9,
+                }}
+              />
+            ) : null}
+          </>
         ) : null}
 
         {selected && (

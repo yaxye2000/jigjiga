@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { BootScreen } from './components/BootScreen';
 import { ControlsPanel } from './components/ControlsPanel';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -8,6 +8,12 @@ import { SearchBar } from './components/SearchBar';
 import { useGisData } from './hooks/useGisData';
 import type { AddressRecord } from './lib/addressModel';
 import { shortStreetAddress } from './lib/addressModel';
+import {
+  buildDemoBuildings,
+  selectDemoParcelIds,
+  type DemoBuilding,
+  type UnitRecord,
+} from './lib/buildingModel';
 import type { DistrictBounds } from './lib/districts';
 import type { RoadAddress } from './lib/dudahiddiRoadNames';
 import { exportAddressesCsv, exportAddressesGeoJson } from './lib/exportRegistry';
@@ -21,11 +27,16 @@ import {
 
 type Tab = 'overview' | 'spatial' | 'services' | 'history';
 
+/** Three.js explorer is code-split so the main bundle stays small. */
+const BuildingExplorer = lazy(() => import('./components/BuildingExplorer'));
+
 export default function App() {
   const { data, error, progress } = useGisData();
   const [lang, setLang] = useState<Lang>(() => loadLang());
   const [tab, setTab] = useState<Tab>('overview');
   const [selectedId, setSelectedId] = useState<string | null>(() => loadSavedSelectedId());
+  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
+  const [explorerOpen, setExplorerOpen] = useState(false);
   const [layers, setLayers] = useState<LayerToggles>({
     landuse: false,
     parcels: true,
@@ -74,6 +85,21 @@ export default function App() {
     [matched, selectedId],
   );
 
+  /** DEMO buildings (1,500 parcels, 3–5 floors). Built once search is ready. */
+  const demoBuildings = useMemo(() => {
+    const parcels = data?.digitizedAddresses ?? [];
+    if (!data?.searchReady || !parcels.length) return new Map<string, DemoBuilding>();
+    const selectedIds = selectDemoParcelIds(parcels);
+    return buildDemoBuildings(parcels, selectedIds);
+  }, [data?.digitizedAddresses, data?.searchReady]);
+
+  const selectedBuilding = selected ? demoBuildings.get(selected.id) ?? null : null;
+  const parcelById = useMemo(() => new Map(matched.map((a) => [a.id, a] as const)), [matched]);
+  const getFootprint = useCallback(
+    (a: AddressRecord) => data?.digitizedFC.features[a.featureIndex]?.geometry ?? null,
+    [data],
+  );
+
   const metrics = useMemo(() => {
     const withOwner = matched.filter((a) => a.owner).length;
     const blocks = new Set(matched.map((a) => a.blockNo).filter(Boolean)).size;
@@ -97,9 +123,16 @@ export default function App() {
 
   function choose(id: string, opts?: { fly?: boolean }) {
     setSelectedId(id);
+    setSelectedUnitId(null);
     setTab('overview');
     setInspectorFocusNonce((n) => n + 1);
     if (opts?.fly) setFlyNonce((n) => n + 1);
+  }
+
+  /** Open a building and highlight one of its floor units. */
+  function chooseUnit(parcel: AddressRecord, unit: UnitRecord) {
+    choose(parcel.id, { fly: true });
+    setSelectedUnitId(unit.id);
   }
 
   function jumpDistrict(d: DistrictBounds) {
@@ -144,24 +177,26 @@ export default function App() {
     }
     const from = matched.find((a) => a.id === fromId);
     const to = matched.find((a) => a.id === toId);
-    if (!from || !to) {
+    if (!from || !to || !data) {
       const msg = t(lang, 'toastRouteFail');
       setRouteResult(null);
       setRouteError(msg);
       showToast(msg);
       return;
     }
-    if (
-      !routeNetwork.snapToNetwork(from.lng, from.lat) ||
-      !routeNetwork.snapToNetwork(to.lng, to.lat)
-    ) {
-      const msg = t(lang, 'toastRouteSnap');
-      setRouteResult(null);
-      setRouteError(msg);
-      showToast(msg);
-      return;
-    }
-    const result = routeNetwork.route(
+    const findParcelGeom = (a: AddressRecord) => {
+      const byOid = data.digitizedFC.features.find((f) => {
+        const oid = Number(
+          f.properties?.OBJECTID ?? f.properties?.OBJECTID_1 ?? f.properties?.RECORD_ID,
+        );
+        return oid === a.objectId;
+      });
+      return (byOid ?? data.digitizedFC.features[a.featureIndex])?.geometry;
+    };
+    // Adjacent gates (up to ~48 m) → centerline path; tries alternate nearby streets if needed.
+    const result = routeNetwork.routeParcels(
+      findParcelGeom(from),
+      findParcelGeom(to),
       { easting: from.lng, northing: from.lat },
       { easting: to.lng, northing: to.lat },
     );
@@ -176,10 +211,12 @@ export default function App() {
     setRouteResult(result);
     setActiveRoute('primary');
     setRouteFitNonce((n) => n + 1);
-    setLayers((prev) => ({ ...prev, streets: true }));
+    setLayers((prev) => ({ ...prev, streets: true, parcels: true }));
     showToast(
       t(lang, 'toastRouteOk', {
-        m: Math.round(result.primary.lengthM).toLocaleString(),
+        m: Math.round(result.distanceM).toLocaleString(),
+        walk: String(result.walkMin),
+        drive: String(result.driveMin),
       }),
     );
   }
@@ -241,6 +278,14 @@ export default function App() {
           </div>
         </div>
         <p className="topbar-hint">{t(lang, 'coverageNote')}</p>
+        <button
+          type="button"
+          className="btn primary explore-3d"
+          disabled={!selectedBuilding}
+          onClick={() => selectedBuilding && setExplorerOpen(true)}
+        >
+          {t(lang, 'exploreButton')}
+        </button>
       </div>
 
       <div className="workspace">
@@ -295,6 +340,7 @@ export default function App() {
               lang={lang}
               addresses={matched}
               roads={namedRoads}
+              buildings={demoBuildings}
               searchReady={data.searchReady}
               effectiveStatus={(a: AddressRecord) => a.status}
               onLocate={(a) => {
@@ -307,6 +353,10 @@ export default function App() {
                   .filter(Boolean)
                   .join(' · ');
                 showToast(t(lang, 'toastFound', { addr: bits }));
+              }}
+              onSelectUnit={(a, u) => {
+                chooseUnit(a, u);
+                showToast(t(lang, 'toastFound', { addr: u.address }));
               }}
               onLocateRoad={(r) => zoomRoad(r)}
             />
@@ -329,6 +379,26 @@ export default function App() {
           }}
         />
       </div>
+
+      {explorerOpen ? (
+        <Suspense fallback={null}>
+          <BuildingExplorer
+            lang={lang}
+            buildings={demoBuildings}
+            parcelById={parcelById}
+            getFootprint={getFootprint}
+            initialParcelId={selectedId}
+            initialUnitId={selectedUnitId}
+            focusedParcelId={selectedBuilding?.parcelId ?? null}
+            onClose={() => setExplorerOpen(false)}
+            onLocate={(a, u) => {
+              setExplorerOpen(false);
+              chooseUnit(a, u);
+              showToast(t(lang, 'toastFound', { addr: u.address }));
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       {toast ? (
         <div id="toast" role="status">
