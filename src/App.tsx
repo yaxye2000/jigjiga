@@ -20,10 +20,6 @@ import { exportAddressesCsv, exportAddressesGeoJson } from './lib/exportRegistry
 import { loadLang, saveLang, t, type Lang } from './lib/i18n';
 import { loadSavedSelectedId, saveSelectedId } from './lib/mapViewStorage';
 import { activeNeighborhoods } from './lib/neighborhoodRegistry';
-import {
-  buildRouteNetwork,
-  type RouteResult,
-} from './lib/routeNetwork';
 
 type Tab = 'overview' | 'spatial' | 'services' | 'history';
 
@@ -50,20 +46,11 @@ export default function App() {
   const [districtFly, setDistrictFly] = useState<DistrictBounds | null>(null);
   const [districtFlyNonce, setDistrictFlyNonce] = useState(0);
   const [inspectorFocusNonce, setInspectorFocusNonce] = useState(0);
-  const [routeResult, setRouteResult] = useState<RouteResult | null>(null);
-  const [routeError, setRouteError] = useState<string | null>(null);
-  const [activeRoute, setActiveRoute] = useState<'primary' | 'alternative'>('primary');
-  const [routeFitNonce, setRouteFitNonce] = useState(0);
 
   const matched = data?.digitizedAddresses ?? [];
   const namedRoads = data?.namedRoads ?? [];
   const parcelCount = matched.length || data?.digitizedFC.features.length || 0;
   const neighborhoods = activeNeighborhoods();
-
-  const routeNetwork = useMemo(
-    () => (data?.roads?.length ? buildRouteNetwork(data.roads) : null),
-    [data?.roads],
-  );
 
   useEffect(() => {
     if (!data) return;
@@ -160,73 +147,6 @@ export default function App() {
     showToast(t(lang, 'toastRoad', { name: r.name }));
   }
 
-  function computeRoute(fromId: string, toId: string) {
-    if (fromId === toId) {
-      const msg = t(lang, 'toastRouteSame');
-      setRouteResult(null);
-      setRouteError(msg);
-      showToast(msg);
-      return;
-    }
-    if (!routeNetwork) {
-      const msg = t(lang, 'toastRouteFail');
-      setRouteResult(null);
-      setRouteError(msg);
-      showToast(msg);
-      return;
-    }
-    const from = matched.find((a) => a.id === fromId);
-    const to = matched.find((a) => a.id === toId);
-    if (!from || !to || !data) {
-      const msg = t(lang, 'toastRouteFail');
-      setRouteResult(null);
-      setRouteError(msg);
-      showToast(msg);
-      return;
-    }
-    const findParcelGeom = (a: AddressRecord) => {
-      const byOid = data.digitizedFC.features.find((f) => {
-        const oid = Number(
-          f.properties?.OBJECTID ?? f.properties?.OBJECTID_1 ?? f.properties?.RECORD_ID,
-        );
-        return oid === a.objectId;
-      });
-      return (byOid ?? data.digitizedFC.features[a.featureIndex])?.geometry;
-    };
-    // Adjacent gates (up to ~48 m) → centerline path; tries alternate nearby streets if needed.
-    const result = routeNetwork.routeParcels(
-      findParcelGeom(from),
-      findParcelGeom(to),
-      { easting: from.lng, northing: from.lat },
-      { easting: to.lng, northing: to.lat },
-    );
-    if (!result) {
-      const msg = t(lang, 'toastRouteFail');
-      setRouteResult(null);
-      setRouteError(msg);
-      showToast(msg);
-      return;
-    }
-    setRouteError(null);
-    setRouteResult(result);
-    setActiveRoute('primary');
-    setRouteFitNonce((n) => n + 1);
-    setLayers((prev) => ({ ...prev, streets: true, parcels: true }));
-    showToast(
-      t(lang, 'toastRouteOk', {
-        m: Math.round(result.distanceM).toLocaleString(),
-        walk: String(result.walkMin),
-        drive: String(result.driveMin),
-      }),
-    );
-  }
-
-  function clearRoute() {
-    setRouteResult(null);
-    setRouteError(null);
-    setActiveRoute('primary');
-  }
-
   if (!data) {
     return (
       <BootScreen
@@ -291,14 +211,6 @@ export default function App() {
       <div className="workspace">
         <ControlsPanel
           lang={lang}
-          addresses={matched}
-          selectedId={selectedId}
-          routeResult={routeResult}
-          routeError={routeError}
-          activeRoute={activeRoute}
-          onActiveRoute={setActiveRoute}
-          onRouteCompute={computeRoute}
-          onRouteClear={clearRoute}
           showRoads={layers.streets}
           showDistricts={layers.districts}
           onShowRoads={(v) => setLayers((prev) => ({ ...prev, streets: v }))}
@@ -331,9 +243,6 @@ export default function App() {
               roadFlyNonce={roadFlyNonce}
               districtFly={districtFly}
               districtFlyNonce={districtFlyNonce}
-              routeResult={routeResult}
-              activeRoute={activeRoute}
-              routeFitNonce={routeFitNonce}
               onSelect={choose}
             />
             <SearchBar

@@ -1,19 +1,8 @@
-import type { AddressRecord } from '../lib/addressModel';
 import { DISTRICTS, FULL_MOSAIC, type DistrictBounds } from '../lib/districts';
 import { t, type Lang } from '../lib/i18n';
-import type { RouteResult } from '../lib/routeNetwork';
-import { RoutePanel } from './RoutePanel';
 
 type Props = {
   lang: Lang;
-  addresses: AddressRecord[];
-  selectedId: string | null;
-  routeResult: RouteResult | null;
-  routeError: string | null;
-  activeRoute: 'primary' | 'alternative';
-  onActiveRoute: (id: 'primary' | 'alternative') => void;
-  onRouteCompute: (fromId: string, toId: string) => void;
-  onRouteClear: () => void;
   showRoads: boolean;
   showDistricts: boolean;
   onShowRoads: (v: boolean) => void;
@@ -25,14 +14,6 @@ type Props = {
 
 export function ControlsPanel({
   lang,
-  addresses,
-  selectedId,
-  routeResult,
-  routeError,
-  activeRoute,
-  onActiveRoute,
-  onRouteCompute,
-  onRouteClear,
   showRoads,
   showDistricts,
   onShowRoads,
@@ -96,18 +77,6 @@ export function ControlsPanel({
           </div>
         </div>
       </div>
-
-      <RoutePanel
-        lang={lang}
-        addresses={addresses}
-        selectedId={selectedId}
-        routeResult={routeResult}
-        routeError={routeError}
-        activeRoute={activeRoute}
-        onActiveRoute={onActiveRoute}
-        onCompute={onRouteCompute}
-        onClear={onRouteClear}
-      />
 
       <div className="group">
         <b>{t(lang, 'exportTitle')}</b>

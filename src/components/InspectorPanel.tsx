@@ -186,7 +186,6 @@ export function InspectorPanel({
                   <Fact k={t(lang, 'rowSourceLandUse')} v={address.detailLan || '—'} />
                 </div>
 
-                <div className="note pi-note spatial">{t(lang, 'spatialNote')}</div>
               </div>
             )}
 
