@@ -2,13 +2,16 @@ import L from 'leaflet';
 import type { OrthoTile } from './orthoBasemap';
 
 /**
- * Outside true ortho footprint only.
- * Mosaic stays opaque (continuous city coverage). Neighborhood JPGs punch baked
- * sand so beige nodata never paints over the mosaic — transparent holes then show
- * mosaic underneath, never EMPTY black inside the city.
+ * Production vs local:
+ * - Local upgrades to gitignored .hq.png (alpha already clean) → looks sharp.
+ * - Deploy only has JPGs with baked sand (#d6c7a8). Punch that sand to transparent,
+ *   but first paint a soft city underlay inside the mosaic footprint so holes are
+ *   never EMPTY black. Outside the city stays slate.
  */
 const EMPTY = '#1e293b';
-const ORTHO_CACHE = 'presentation-v12-mosaic-opaque-6k';
+/** Soft terrain under punched sand — never slate (that caused live black holes). */
+const CITY_PAD = '#c4b294';
+const ORTHO_CACHE = 'presentation-v13-punch-all-pad';
 /** Base CSS tile size; canvas pixels scale with devicePixelRatio for retina sharpness. */
 const TILE_CSS = 512;
 
@@ -16,7 +19,7 @@ const TILE_CSS = 512;
 const SAND_R = 214;
 const SAND_G = 199;
 const SAND_B = 168;
-const SAND_TOL = 5;
+const SAND_TOL = 8;
 
 type OrthoGridOptions = L.GridLayerOptions & {
   mosaic: OrthoTile | null;
@@ -77,7 +80,7 @@ function toHqUrl(url: string): string {
   return String(url).replace(/\.jpg(?=$|\?)/i, '.hq.png');
 }
 
-/** Strip only pipeline-baked sand so beige never covers the map. */
+/** Strip pipeline-baked sand so beige never covers real imagery. */
 function punchExactSand(img: HTMLImageElement): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = img.naturalWidth;
@@ -98,6 +101,29 @@ function punchExactSand(img: HTMLImageElement): HTMLCanvasElement {
   }
   ctx.putImageData(imageData, 0, 0);
   return c;
+}
+
+/** Soft pad under the mosaic footprint so punched sand never falls through to EMPTY. */
+function fillCityPad(
+  ctx: CanvasRenderingContext2D,
+  footprint: OrthoTile,
+  tileWest: number,
+  tileEast: number,
+  tileSouth: number,
+  tileNorth: number,
+  tilePx: number,
+) {
+  if (!intersects(footprint, tileWest, tileEast, tileSouth, tileNorth)) return;
+  const worldW = tileEast - tileWest;
+  const worldH = tileNorth - tileSouth;
+  if (worldW <= 0 || worldH <= 0) return;
+  const x0 = ((Math.max(footprint.west, tileWest) - tileWest) / worldW) * tilePx;
+  const x1 = ((Math.min(footprint.east, tileEast) - tileWest) / worldW) * tilePx;
+  const y0 = ((tileNorth - Math.min(footprint.north, tileNorth)) / worldH) * tilePx;
+  const y1 = ((tileNorth - Math.max(footprint.south, tileSouth)) / worldH) * tilePx;
+  // +1px overlap kills thin black seams between Leaflet canvas tiles.
+  ctx.fillStyle = CITY_PAD;
+  ctx.fillRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
 }
 
 function drawOrtho(
@@ -129,24 +155,22 @@ function drawOrtho(
   const csy1 = Math.min(nh, sy1);
   if (csx1 <= csx0 || csy1 <= csy0) return;
 
-  const destW = ((csx1 - sx0) / fullSw) * tilePx - ((csx0 - sx0) / fullSw) * tilePx;
-  const destH = ((csy1 - sy0) / fullSh) * tilePx - ((csy0 - sy0) / fullSh) * tilePx;
+  let destX = ((csx0 - sx0) / fullSw) * tilePx;
+  let destY = ((csy0 - sy0) / fullSh) * tilePx;
+  let destW = ((csx1 - sx0) / fullSw) * tilePx - destX;
+  let destH = ((csy1 - sy0) / fullSh) * tilePx - destY;
+  // Bleed 1px to hide grid seams between adjacent canvas tiles.
+  destX -= 1;
+  destY -= 1;
+  destW += 2;
+  destH += 2;
+
   const srcW = csx1 - csx0;
   const srcH = csy1 - csy0;
   const upscaling = srcW < destW * 0.92 || srcH < destH * 0.92;
   ctx.imageSmoothingEnabled = upscaling;
   if (upscaling) ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(
-    img,
-    csx0,
-    csy0,
-    srcW,
-    srcH,
-    ((csx0 - sx0) / fullSw) * tilePx,
-    ((csy0 - sy0) / fullSh) * tilePx,
-    destW,
-    destH,
-  );
+  ctx.drawImage(img, csx0, csy0, srcW, srcH, destX, destY, destW, destH);
 }
 
 const OrthoMosaicGrid = L.GridLayer.extend({
@@ -161,9 +185,9 @@ const OrthoMosaicGrid = L.GridLayer.extend({
   },
 
   /**
-   * JPG first so production never waits on missing HQ.
-   * Mosaic: keep opaque (city base). Neighborhoods: punch sand so beige nodata
-   * does not cover the mosaic — holes fall through to mosaic, not black EMPTY.
+   * JPG first (always). Punch sand on mosaic + neighborhoods.
+   * City pad underlay prevents black; punched sand prevents beige blocks.
+   * Local HQ upgrade for neighborhoods only.
    */
   _loadOne(key: string, url: string): Promise<void> {
     const store = this._images as Map<string, DrawSource>;
@@ -183,15 +207,9 @@ const OrthoMosaicGrid = L.GridLayer.extend({
 
     const job = (async () => {
       const img = await loadImage(cache(jpgUrl));
-      // Mosaic must stay opaque — punching it opens black holes on deploy.
-      store.set(key, isMosaic ? img : punchExactSand(img));
+      store.set(key, punchExactSand(img));
 
-      // Local HQ upgrade for neighborhoods only (HQ alpha over mosaic is fine).
-      if (
-        !isMosaic &&
-        hqUrl !== jpgUrl &&
-        !(this._hqTried as Set<string>).has(key)
-      ) {
+      if (!isMosaic && hqUrl !== jpgUrl && !(this._hqTried as Set<string>).has(key)) {
         (this._hqTried as Set<string>).add(key);
         decodeSource(cache(hqUrl))
           .then((hq) => {
@@ -208,7 +226,7 @@ const OrthoMosaicGrid = L.GridLayer.extend({
       }
     })()
       .catch(() => {
-        /* missing raster — tile stays EMPTY outside footprint */
+        /* missing raster — city pad / EMPTY remain */
       })
       .finally(() => {
         pending.delete(key);
@@ -275,14 +293,32 @@ const OrthoMosaicGrid = L.GridLayer.extend({
         const tileNorth = b.getNorth();
         const images = this._images as Map<string, DrawSource>;
         const mosaic = this._mosaic as OrthoTile | null;
+        const neighborhoods = this._neighborhoods as OrthoTile[];
         const mImg = images.get('__mosaic__');
 
-        // Mosaic first = continuous city coverage (no black holes between neighborhoods).
+        // Soft pad inside city so punched sand ≠ black (deploy has no HQ alpha).
+        const padFootprint =
+          mosaic ??
+          neighborhoods.reduce<OrthoTile | null>((acc, t) => {
+            if (!acc) return { ...t, id: 'union' };
+            return {
+              id: 'union',
+              url: '',
+              west: Math.min(acc.west, t.west),
+              east: Math.max(acc.east, t.east),
+              south: Math.min(acc.south, t.south),
+              north: Math.max(acc.north, t.north),
+            };
+          }, null);
+        if (padFootprint) {
+          fillCityPad(ctx, padFootprint, tileWest, tileEast, tileSouth, tileNorth, tilePx);
+        }
+
         if (mosaic && mImg) {
           drawOrtho(ctx, mImg, mosaic, tileWest, tileEast, tileSouth, tileNorth, tilePx);
         }
 
-        for (const t of this._neighborhoods as OrthoTile[]) {
+        for (const t of neighborhoods) {
           if (!intersects(t, tileWest, tileEast, tileSouth, tileNorth)) continue;
           const img = images.get(t.id);
           if (!img) continue;
