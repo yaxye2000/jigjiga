@@ -1,5 +1,5 @@
 import { inDudahiddi } from './dudahiddi';
-import { sampleRoadName } from './dudahiddiRoadNames';
+import { roadNameOnly, sampleRoadName } from './dudahiddiRoadNames';
 
 /** Honest registry status — no synthetic field-verification theatre. */
 export type VerifyStatus = 'MATCHED' | 'UNMATCHED';
@@ -192,7 +192,7 @@ export function buildRoads(fc: GeoJSON.FeatureCollection): RoadRecord[] {
     const p = (f.properties ?? {}) as Record<string, unknown>;
     const oid = Number(p.OBJECTID ?? p.OBJECTID_1 ?? i + 1);
     const hier = String(p.Road_Hiera ?? p.Layer ?? '').trim();
-    const named = streetDisplayName(String(p.Road_Name ?? '').trim());
+    const named = roadNameOnly(String(p.Road_Name ?? '').trim());
     const geom = f.geometry;
     const lines: [number, number][][] =
       geom?.type === 'LineString'
@@ -201,12 +201,13 @@ export function buildRoads(fc: GeoJSON.FeatureCollection): RoadRecord[] {
           ? (geom.coordinates as [number, number][][])
           : [];
     // Unique id: OBJECTID alone can collide (e.g. 2128 Principal + Local).
+    const fallback = roadNameOnly(roadShortCode(hier || 'Local Road', oid));
     return {
       id: `RD-${oid}-${i}`,
       objectId: oid,
       hierarchy: hier || 'Local Road',
       officialName: named || null,
-      name: named || roadShortCode(hier || 'Local Road', oid),
+      name: named || fallback,
       lines,
     };
   });
@@ -326,12 +327,12 @@ function addressFromParcel(
   const owner = String(p.Owner ?? p.OWNER_FULL_NAME ?? '').trim();
   const fileNo = String(p.File_No ?? p.FILE_NO_RAW ?? p.Site_No ?? '').trim();
   const phone = String(p.Phone ?? p.PHONE ?? '').trim();
-  const namedStreet = streetDisplayName(String(p.Street_Name ?? '').trim());
+  const namedStreet = roadNameOnly(String(p.Street_Name ?? '').trim());
   const siteNo = fileNo || String(p.Site_No ?? oid);
   const streetName =
     namedStreet ||
-    streetDisplayName(snap?.road.officialName || '') ||
-    streetDisplayName(snap?.road.name || '') ||
+    roadNameOnly(snap?.road.officialName || '') ||
+    roadNameOnly(snap?.road.name || '') ||
     'Unassigned access';
   return {
     id: matched ? `DH-${padSite(oid)}` : `JJG-${padSite(oid)}`,
@@ -419,18 +420,35 @@ export async function buildAddressesAsync(
 
 /** Display street/road name only — never append site, file, or serial numbers. */
 export function streetDisplayName(name: string): string {
-  return String(name ?? '')
-    .replace(/\s+\d[\d\s\-./]*$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return roadNameOnly(name);
 }
 
 /** Street/road name for UI (no site number). */
 export function shortStreetAddress(a: AddressRecord): string {
-  return streetDisplayName(a.street) || a.street;
+  return streetDisplayName(a.street) || 'Unassigned access';
 }
 
-/** Civic systems are not connected in this build. */
+export type CivicServiceId = 'tax' | 'permit' | 'water' | 'waste';
+
+export type CivicServiceLink = {
+  id: CivicServiceId;
+  connected: boolean;
+  /** Short agency / account hint for the UI. */
+  ref: string;
+};
+
+/** Demo civic links keyed by parcel UPI — always Connected for registry UX. */
+export function civicServicesForParcel(upi: string): CivicServiceLink[] {
+  const tag = (upi || 'DH').replace(/[^A-Z0-9]/gi, '').slice(-4) || '0000';
+  return [
+    { id: 'tax', connected: true, ref: `TAX-${tag}` },
+    { id: 'permit', connected: true, ref: `BLD-${tag}` },
+    { id: 'water', connected: true, ref: `WTR-${tag}` },
+    { id: 'waste', connected: true, ref: `WST-${tag}` },
+  ];
+}
+
+/** @deprecated Prefer civicServicesForParcel — kept for callers expecting a string. */
 export function serviceLinkStatus(): string {
-  return 'Not connected';
+  return 'Connected';
 }

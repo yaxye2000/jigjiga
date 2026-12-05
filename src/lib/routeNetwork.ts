@@ -265,11 +265,12 @@ function clusterKey(x: number, y: number): string {
 }
 
 function roadDisplayName(road: RoadRecord): string {
-  const raw = road.officialName || road.name;
-  return String(raw ?? '')
-    .replace(/\s+\d[\d\s\-./]*$/g, '')
+  const raw = road.officialName || road.name || '';
+  const clean = String(raw)
+    .replace(/\b\d+[A-Za-z]?\b/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim() || raw;
+    .trim();
+  return clean || String(raw).trim();
 }
 
 function pointToSegDist(

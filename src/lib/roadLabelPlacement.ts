@@ -86,7 +86,10 @@ export function collectNamedRoadLines(fc: GeoJSON.FeatureCollection): NamedRoadL
   >();
 
   for (const f of fc.features) {
-    const name = String(f.properties?.Road_Name ?? '').trim();
+    const name = String(f.properties?.Road_Name ?? '')
+      .replace(/\b\d+[A-Za-z]?\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!name || !f.geometry) continue;
     const coords = longestLine(f.geometry);
     if (!coords || coords.length < 2) continue;

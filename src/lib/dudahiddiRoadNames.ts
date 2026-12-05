@@ -106,10 +106,14 @@ function hierarchyPrefix(hier: string): string {
   return 'Jidka';
 }
 
-/** Strip trailing serials so map/search show names only (e.g. "Jidka Kulmiye" not "… 1721"). */
+/**
+ * Road/street display name only — strip every numeric serial
+ * ("Jidka Kulmiye 1721", "Local 327", "Road 12A" → name words only).
+ */
 export function roadNameOnly(name: string): string {
   return String(name ?? '')
-    .replace(/\s+\d[\d\s\-./]*$/g, '')
+    .replace(/\b\d+[A-Za-z]?\b/g, ' ')
+    .replace(/[|/·•]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

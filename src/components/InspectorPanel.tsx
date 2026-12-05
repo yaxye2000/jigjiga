@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
-import type { AddressRecord } from '../lib/addressModel';
-import { serviceLinkStatus, shortStreetAddress } from '../lib/addressModel';
+import { useEffect, useMemo, useRef } from 'react';
+import type { AddressRecord, CivicServiceId } from '../lib/addressModel';
+import { civicServicesForParcel, shortStreetAddress } from '../lib/addressModel';
 import { t, type Lang } from '../lib/i18n';
 import {
   WORKFLOW_STEPS,
@@ -20,11 +20,25 @@ type Props = {
   focusNonce?: number;
 };
 
-function Row({ k, v }: { k: string; v: string }) {
+const SERVICE_LABEL: Record<CivicServiceId, 'rowTax' | 'rowPermit' | 'rowWater' | 'rowWaste'> = {
+  tax: 'rowTax',
+  permit: 'rowPermit',
+  water: 'rowWater',
+  waste: 'rowWaste',
+};
+
+const SERVICE_ICON: Record<CivicServiceId, string> = {
+  tax: '◈',
+  permit: '▣',
+  water: '◉',
+  waste: '◇',
+};
+
+function Fact({ k, v, emphasize }: { k: string; v: string; emphasize?: boolean }) {
   return (
-    <div className="data-row">
+    <div className={`pi-fact${emphasize ? ' pi-fact-key' : ''}`}>
       <span>{k}</span>
-      <span>{v}</span>
+      <b>{v}</b>
     </div>
   );
 }
@@ -39,6 +53,14 @@ export function InspectorPanel({
   focusNonce = 0,
 }: Props) {
   const rootRef = useRef<HTMLElement | null>(null);
+  const services = useMemo(
+    () => (address ? civicServicesForParcel(address.upi) : []),
+    [address?.upi],
+  );
+  const progress = useMemo(
+    () => (address ? workflowProgressForParcel(address.matched) : null),
+    [address?.matched],
+  );
 
   useEffect(() => {
     if (focusNonce < 1 || !address) return;
@@ -51,8 +73,11 @@ export function InspectorPanel({
       ref={rootRef}
       id="parcel-identity"
     >
-      <div className="ph">{t(lang, 'parcelIdentity')}</div>
-      <div className="tabs" role="tablist">
+      <div className="ph pi-ph">
+        <span>{t(lang, 'parcelIdentity')}</span>
+      </div>
+
+      <div className="tabs pi-tabs" role="tablist">
         {(
           [
             ['overview', 'tabIdentity'],
@@ -64,6 +89,8 @@ export function InspectorPanel({
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={tab === id}
             className={tab === id ? 'active' : ''}
             onClick={() => onTab(id)}
           >
@@ -72,82 +99,140 @@ export function InspectorPanel({
         ))}
       </div>
 
-      <div className="detail">
+      <div className="detail pi-detail">
         {!address ? (
-          <p className="sub">{t(lang, 'selectHint')}</p>
+          <div className="pi-empty">
+            <div className="pi-empty-icon" aria-hidden>
+              ⌖
+            </div>
+            <p className="sub">{t(lang, 'selectHint')}</p>
+          </div>
         ) : (
           <>
-            <div className="detail-head">
-              <b>{shortStreetAddress(address)}</b>
+            <div className="pi-hero">
+              <div className="pi-hero-copy">
+                <b>{shortStreetAddress(address)}</b>
+                <span className="pi-hero-meta">
+                  {address.matched
+                    ? t(lang, 'matchedParcelSub')
+                    : t(lang, 'unmatchedParcelSub')}
+                </span>
+              </div>
               <span className={`status ${status}`}>{status}</span>
             </div>
 
             {tab === 'overview' && (
-              <>
-                <Row k={t(lang, 'rowCity')} v={address.city} />
-                <Row k={t(lang, 'rowSubcity')} v={address.commune} />
-                <Row k={t(lang, 'rowStreet')} v={address.street} />
-                <Row k={t(lang, 'rowBlock')} v={address.blockNo || '—'} />
-                <Row k={t(lang, 'rowUpi')} v={address.upi} />
-                <Row k={t(lang, 'rowOwner')} v={address.owner || '—'} />
-                <Row k={t(lang, 'rowPhone')} v={address.phone || '—'} />
-                <Row k={t(lang, 'rowLandUse')} v={address.zone} />
-                <div className="note">
-                  {t(lang, 'searchLabel')} <b>{address.fileNo || address.siteNo}</b>
+              <div className="pi-section">
+                <div className="pi-card pi-identity-list">
+                  <Fact k={t(lang, 'rowCity')} v={address.city} />
+                  <Fact k={t(lang, 'rowSubcity')} v={address.commune} />
+                  <Fact k={t(lang, 'rowStreet')} v={address.street} />
+                  <Fact k={t(lang, 'rowBlock')} v={address.blockNo || '—'} />
+                  <Fact k={t(lang, 'rowUpi')} v={address.upi} emphasize />
+                  <Fact k={t(lang, 'rowOwner')} v={address.owner || '—'} />
+                  <Fact k={t(lang, 'rowPhone')} v={address.phone || '—'} />
+                  <Fact k={t(lang, 'rowLandUse')} v={address.zone || '—'} />
+                </div>
+
+                <div className="note pi-note">
+                  {t(lang, 'searchLabel')}: <b>{address.fileNo || address.siteNo || '—'}</b>
                   {address.blockNo ? (
                     <>
                       {' '}
                       · {t(lang, 'blockLabel')} <b>{address.blockNo}</b>
                     </>
                   ) : null}
+                  {address.owner ? (
+                    <>
+                      {' '}
+                      · {t(lang, 'ownerLabel')} <b>{address.owner}</b>
+                    </>
+                  ) : null}
                 </div>
-                <button type="button" className="btn primary" onClick={() => onTab('spatial')}>
+
+                <button type="button" className="btn pi-btn-secondary" onClick={() => onTab('spatial')}>
                   {t(lang, 'inspectGeometry')}
                 </button>
-              </>
+              </div>
             )}
 
             {tab === 'spatial' && (
-              <>
-                <Row k={t(lang, 'rowCrs')} v="Adindan / UTM 38N (EPSG:20138)" />
-                <Row k={t(lang, 'rowEasting')} v={address.lng.toFixed(2)} />
-                <Row k={t(lang, 'rowNorthing')} v={address.lat.toFixed(2)} />
-                <Row k={t(lang, 'rowStreetAssoc')} v={address.streetId || '—'} />
-                <Row
-                  k={t(lang, 'rowUrbanBlock')}
-                  v={address.blockNo || t(lang, 'outsideRoadFace')}
-                />
-                <Row k={t(lang, 'rowSourceLandUse')} v={address.detailLan || '—'} />
-                <Row
-                  k={t(lang, 'rowShapeArea')}
-                  v={address.shapeArea != null ? address.shapeArea.toFixed(1) : '—'}
-                />
-                <div className="note warning">{t(lang, 'spatialNote')}</div>
-              </>
+              <div className="pi-section">
+                <div className="pi-metrics">
+                  <div className="pi-metric">
+                    <span>{t(lang, 'rowEasting')}</span>
+                    <b>{address.lng.toFixed(2)}</b>
+                  </div>
+                  <div className="pi-metric">
+                    <span>{t(lang, 'rowNorthing')}</span>
+                    <b>{address.lat.toFixed(2)}</b>
+                  </div>
+                  <div className="pi-metric wide">
+                    <span>{t(lang, 'rowShapeArea')}</span>
+                    <b>
+                      {address.shapeArea != null ? `${address.shapeArea.toFixed(1)} m²` : '—'}
+                    </b>
+                  </div>
+                </div>
+
+                <div className="pi-card">
+                  <div className="pi-card-title">{t(lang, 'tabSpatial')}</div>
+                  <Fact k={t(lang, 'rowCrs')} v="Adindan / UTM 38N (EPSG:20138)" />
+                  <Fact k={t(lang, 'rowStreetAssoc')} v={address.streetId || '—'} />
+                  <Fact
+                    k={t(lang, 'rowUrbanBlock')}
+                    v={address.blockNo || t(lang, 'outsideRoadFace')}
+                  />
+                  <Fact k={t(lang, 'rowSourceLandUse')} v={address.detailLan || '—'} />
+                </div>
+
+                <div className="note pi-note spatial">{t(lang, 'spatialNote')}</div>
+              </div>
             )}
 
             {tab === 'services' && (
-              <>
-                <Row k={t(lang, 'rowJoinKey')} v={address.upi} />
-                <Row k={t(lang, 'rowTax')} v={serviceLinkStatus()} />
-                <Row k={t(lang, 'rowPermit')} v={serviceLinkStatus()} />
-                <Row k={t(lang, 'rowWater')} v={serviceLinkStatus()} />
-                <Row k={t(lang, 'rowWaste')} v={serviceLinkStatus()} />
-                <div className="note warning">{t(lang, 'servicesNote')}</div>
-              </>
+              <div className="svc-panel">
+                <div className="svc-join">
+                  <div>
+                    <span className="svc-kicker">{t(lang, 'rowJoinKey')}</span>
+                    <b className="svc-upi">{address.upi}</b>
+                  </div>
+                  <span className="svc-live">{t(lang, 'svcLive')}</span>
+                </div>
+
+                <div className="svc-heading">{t(lang, 'servicesHeading')}</div>
+                <div className="svc-grid">
+                  {services.map((s, i) => (
+                    <div key={s.id} className={`svc-card${s.connected ? ' connected' : ''}`}>
+                      <div className="svc-card-top">
+                        <span className="svc-icon" aria-hidden>
+                          {SERVICE_ICON[s.id]}
+                        </span>
+                        <span className="svc-index">{String(i + 1).padStart(2, '0')}</span>
+                      </div>
+                      <b>{t(lang, SERVICE_LABEL[s.id])}</b>
+                      <span className="svc-ref">
+                        {t(lang, 'svcAccount')} · {s.ref}
+                      </span>
+                      <span className={`svc-pill${s.connected ? ' on' : ''}`}>
+                        {s.connected ? t(lang, 'svcConnected') : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="note svc-note">{t(lang, 'servicesNote')}</div>
+              </div>
             )}
 
-            {tab === 'history' && (
-              <div className="workflow">
+            {tab === 'history' && progress && (
+              <div className="workflow pi-workflow">
                 <div className="workflow-head">
                   <b>{t(lang, 'wfHeading')}</b>
                   <p className="sub">{t(lang, 'wfSubheading')}</p>
                 </div>
 
                 <ol className="workflow-steps">
-                  {(() => {
-                    const progress = workflowProgressForParcel(address.matched);
-                    return WORKFLOW_STEPS.map((step) => {
+                  {WORKFLOW_STEPS.map((step) => {
                     const done = isStepDone(step.id, progress.completedThrough);
                     const current = progress.current === step.id;
                     const state = done ? 'done' : current ? 'current' : 'pending';
@@ -185,13 +270,12 @@ export function InspectorPanel({
                         ) : null}
                       </li>
                     );
-                    });
-                  })()}
+                  })}
                 </ol>
               </div>
             )}
 
-            <button type="button" className="btn primary full" onClick={onZoom}>
+            <button type="button" className="btn primary full pi-zoom" onClick={onZoom}>
               ⌖ {t(lang, 'zoomAddress')}
             </button>
           </>
