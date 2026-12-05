@@ -40,19 +40,24 @@ export async function loadOrthoManifest(): Promise<OrthoManifest> {
   const res = await fetch('/ortho/manifest.json');
   if (!res.ok) throw new Error(`Ortho manifest missing (${res.status})`);
   const raw = (await res.json()) as OrthoManifest;
-  const toJpg = (url: string) =>
-    String(url).replace(/\.hq\.png$/i, '.jpg').replace(/\.png$/i, '.jpg');
+  const toDeploy = (url: string) =>
+    String(url)
+      .replace(/\.hq\.png$/i, '.webp')
+      .replace(/\.png$/i, '.webp');
   return {
     ...raw,
     tiles: (raw.tiles ?? []).map((t) => ({
       ...t,
-      // Force JPG primary so production never waits on missing .hq.png
-      url: toJpg(t.url),
+      // Prefer punched WebP (alpha); never point at missing .hq.png
+      url: toDeploy(t.url),
     })),
     mosaic: raw.mosaic
       ? {
           ...raw.mosaic,
-          url: toJpg(raw.mosaic.url),
+          url: String(raw.mosaic.url)
+            .replace(/\.hq\.png$/i, '.jpg')
+            .replace(/\.png$/i, '.jpg')
+            .replace(/\.webp$/i, '.jpg'),
         }
       : undefined,
   };

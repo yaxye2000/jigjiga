@@ -2,24 +2,19 @@ import L from 'leaflet';
 import type { OrthoTile } from './orthoBasemap';
 
 /**
- * Same paint path locally and on Vercel: deployable JPGs only.
- * (Local .hq.png files are gitignored and must NOT be auto-loaded, or local
- * looks sharper/cleaner than production.)
- * Punch baked sand to transparent over a soft city underlay — never EMPTY black
- * inside the footprint. Outside the city stays slate.
+ * Neighborhood imagery only. Prefer WebP-with-alpha (sand already punched offline).
+ * JPG fallback still punches sand + flatten-gap beige at runtime.
  */
 const EMPTY = '#1e293b';
-/** Soft terrain under punched sand — never slate (that caused live black holes). */
-const CITY_PAD = '#c4b294';
-const ORTHO_CACHE = 'presentation-v14-jpg-parity';
-/** Base CSS tile size; canvas pixels scale with devicePixelRatio for retina sharpness. */
-const TILE_CSS = 512;
+const ORTHO_CACHE = 'presentation-v17-webp-alpha';
+const TILE_CSS = 768;
 
-/** Exact sand from scripts/ortho-presentation.mjs — tight so desert terrain stays. */
-const SAND_R = 214;
-const SAND_G = 199;
-const SAND_B = 168;
-const SAND_TOL = 8;
+const PUNCH = [
+  { r: 214, g: 199, b: 168, tol: 14 },
+  { r: 196, g: 178, b: 148, tol: 10 },
+  { r: 195, g: 178, b: 148, tol: 8 },
+  { r: 194, g: 177, b: 147, tol: 8 },
+] as const;
 
 type OrthoGridOptions = L.GridLayerOptions & {
   mosaic: OrthoTile | null;
@@ -53,14 +48,34 @@ function intersects(
   return !(east <= a.west || west >= a.east || north <= a.south || south >= a.north);
 }
 
-function toJpgUrl(url: string): string {
+/** Prefer WebP; map legacy png/hq to webp then jpg. */
+function toDeployUrl(url: string): string {
   return String(url)
+    .replace(/\.hq\.png(?=$|\?)/i, '.webp')
+    .replace(/\.png(?=$|\?)/i, '.webp');
+}
+
+function toJpgFallback(url: string): string {
+  return String(url)
+    .replace(/\.webp(?=$|\?)/i, '.jpg')
     .replace(/\.hq\.png(?=$|\?)/i, '.jpg')
     .replace(/\.png(?=$|\?)/i, '.jpg');
 }
 
-/** Strip pipeline-baked sand so beige never covers real imagery. */
-function punchExactSand(img: HTMLImageElement): HTMLCanvasElement {
+function isPunchedPixel(r: number, g: number, b: number): boolean {
+  for (const p of PUNCH) {
+    if (
+      Math.abs(r - p.r) <= p.tol &&
+      Math.abs(g - p.g) <= p.tol &&
+      Math.abs(b - p.b) <= p.tol
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function punchSand(img: HTMLImageElement): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = img.naturalWidth;
   c.height = img.naturalHeight;
@@ -70,39 +85,11 @@ function punchExactSand(img: HTMLImageElement): HTMLCanvasElement {
   const imageData = ctx.getImageData(0, 0, c.width, c.height);
   const d = imageData.data;
   for (let i = 0; i < d.length; i += 4) {
-    if (
-      Math.abs(d[i] - SAND_R) <= SAND_TOL &&
-      Math.abs(d[i + 1] - SAND_G) <= SAND_TOL &&
-      Math.abs(d[i + 2] - SAND_B) <= SAND_TOL
-    ) {
-      d[i + 3] = 0;
-    }
+    if (d[i + 3] < 8) continue;
+    if (isPunchedPixel(d[i], d[i + 1], d[i + 2])) d[i + 3] = 0;
   }
   ctx.putImageData(imageData, 0, 0);
   return c;
-}
-
-/** Soft pad under the mosaic footprint so punched sand never falls through to EMPTY. */
-function fillCityPad(
-  ctx: CanvasRenderingContext2D,
-  footprint: OrthoTile,
-  tileWest: number,
-  tileEast: number,
-  tileSouth: number,
-  tileNorth: number,
-  tilePx: number,
-) {
-  if (!intersects(footprint, tileWest, tileEast, tileSouth, tileNorth)) return;
-  const worldW = tileEast - tileWest;
-  const worldH = tileNorth - tileSouth;
-  if (worldW <= 0 || worldH <= 0) return;
-  const x0 = ((Math.max(footprint.west, tileWest) - tileWest) / worldW) * tilePx;
-  const x1 = ((Math.min(footprint.east, tileEast) - tileWest) / worldW) * tilePx;
-  const y0 = ((tileNorth - Math.min(footprint.north, tileNorth)) / worldH) * tilePx;
-  const y1 = ((tileNorth - Math.max(footprint.south, tileSouth)) / worldH) * tilePx;
-  // +1px overlap kills thin black seams between Leaflet canvas tiles.
-  ctx.fillStyle = CITY_PAD;
-  ctx.fillRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
 }
 
 function drawOrtho(
@@ -138,7 +125,6 @@ function drawOrtho(
   let destY = ((csy0 - sy0) / fullSh) * tilePx;
   let destW = ((csx1 - sx0) / fullSw) * tilePx - destX;
   let destH = ((csy1 - sy0) / fullSh) * tilePx - destY;
-  // Bleed 1px to hide grid seams between adjacent canvas tiles.
   destX -= 1;
   destY -= 1;
   destW += 2;
@@ -146,9 +132,9 @@ function drawOrtho(
 
   const srcW = csx1 - csx0;
   const srcH = csy1 - csy0;
-  const upscaling = srcW < destW * 0.92 || srcH < destH * 0.92;
-  ctx.imageSmoothingEnabled = upscaling;
-  if (upscaling) ctx.imageSmoothingQuality = 'high';
+  const enlarging = srcW < destW * 0.98 || srcH < destH * 0.98;
+  ctx.imageSmoothingEnabled = enlarging;
+  if (enlarging) ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, csx0, csy0, srcW, srcH, destX, destY, destW, destH);
 }
 
@@ -162,10 +148,6 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     this._pending = new Map<string, Promise<void>>();
   },
 
-  /**
-   * Same assets everywhere: JPG → punch sand. No local HQ upgrade
-   * (that was why local and Vercel looked different).
-   */
   _loadOne(key: string, url: string): Promise<void> {
     const store = this._images as Map<string, DrawSource>;
     const pending = this._pending as Map<string, Promise<void>>;
@@ -173,7 +155,8 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     const hit = pending.get(key);
     if (hit) return hit;
 
-    const jpgUrl = `${toJpgUrl(url)}`;
+    const primary = toDeployUrl(url);
+    const jpgFb = toJpgFallback(url);
     const cache = (u: string) => {
       const bare = u.split('?')[0];
       const id = bare.match(/\/ortho\/([^/?]+)/i)?.[1] ?? bare;
@@ -181,11 +164,28 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     };
 
     const job = (async () => {
-      const img = await loadImage(cache(jpgUrl));
-      store.set(key, punchExactSand(img));
+      let img: HTMLImageElement;
+      try {
+        img = await loadImage(cache(primary));
+      } catch {
+        img = await loadImage(cache(jpgFb));
+      }
+      const isWebp = /\.webp/i.test(primary.split('?')[0]);
+      // WebP already has alpha from ship script; still punch residual beige.
+      const punched = punchSand(img);
+      if (typeof createImageBitmap === 'function') {
+        try {
+          store.set(key, await createImageBitmap(punched));
+          return;
+        } catch {
+          /* fall through */
+        }
+      }
+      store.set(key, punched);
+      void isWebp;
     })()
       .catch(() => {
-        /* missing raster — city pad / EMPTY remain */
+        /* missing */
       })
       .finally(() => {
         pending.delete(key);
@@ -203,23 +203,15 @@ const OrthoMosaicGrid = L.GridLayer.extend({
   ): Promise<void> {
     if (!this._pending) this._pending = new Map<string, Promise<void>>();
     const jobs: Promise<void>[] = [];
-    const mosaic = this._mosaic as OrthoTile | null;
-    const neighborhoods = this._neighborhoods as OrthoTile[];
-
-    if (mosaic) {
-      jobs.push(this._loadOne('__mosaic__', mosaic.url));
-    }
-
-    for (const t of neighborhoods) {
+    for (const t of this._neighborhoods as OrthoTile[]) {
       if (!intersects(t, tileWest, tileEast, tileSouth, tileNorth)) continue;
       jobs.push(this._loadOne(t.id, t.url));
     }
-
     return Promise.all(jobs).then(() => undefined);
   },
 
   createTile(coords: L.Coords, done: L.DoneCallback) {
-    const dpr = Math.min(2.5, Math.max(1, window.devicePixelRatio || 1));
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
     const tilePx = Math.round(TILE_CSS * dpr);
     const canvas = document.createElement('canvas');
     canvas.width = tilePx;
@@ -251,40 +243,21 @@ const OrthoMosaicGrid = L.GridLayer.extend({
         const tileSouth = b.getSouth();
         const tileNorth = b.getNorth();
         const images = this._images as Map<string, DrawSource>;
-        const mosaic = this._mosaic as OrthoTile | null;
-        const neighborhoods = this._neighborhoods as OrthoTile[];
-        const mImg = images.get('__mosaic__');
 
-        // Soft pad inside city so punched sand ≠ black (deploy has no HQ alpha).
-        const padFootprint =
-          mosaic ??
-          neighborhoods.reduce<OrthoTile | null>((acc, t) => {
-            if (!acc) return { ...t, id: 'union' };
-            return {
-              id: 'union',
-              url: '',
-              west: Math.min(acc.west, t.west),
-              east: Math.max(acc.east, t.east),
-              south: Math.min(acc.south, t.south),
-              north: Math.max(acc.north, t.north),
-            };
-          }, null);
-        if (padFootprint) {
-          fillCityPad(ctx, padFootprint, tileWest, tileEast, tileSouth, tileNorth, tilePx);
-        }
+        const list = [...(this._neighborhoods as OrthoTile[])].sort((a, b) => {
+          const aa = (a.east - a.west) * (a.north - a.south);
+          const bb = (b.east - b.west) * (b.north - b.south);
+          return bb - aa;
+        });
 
-        if (mosaic && mImg) {
-          drawOrtho(ctx, mImg, mosaic, tileWest, tileEast, tileSouth, tileNorth, tilePx);
-        }
-
-        for (const t of neighborhoods) {
+        for (const t of list) {
           if (!intersects(t, tileWest, tileEast, tileSouth, tileNorth)) continue;
           const img = images.get(t.id);
           if (!img) continue;
           drawOrtho(ctx, img, t, tileWest, tileEast, tileSouth, tileNorth, tilePx);
         }
       } catch {
-        /* keep empty outside footprint */
+        /* keep empty */
       }
       finish();
     };
@@ -319,7 +292,7 @@ export function createOrthoMosaicGridLayer(
     opacity: 1,
     pane: 'orthoPane',
     updateWhenIdle: false,
-    keepBuffer: 2,
+    keepBuffer: 3,
     className: 'ortho-grid-layer',
   });
 }
