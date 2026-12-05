@@ -5,7 +5,7 @@ import type { OrthoTile } from './orthoBasemap';
  * Outside true ortho footprint only. Never paint baked JPEG sand (#d6c7a8).
  */
 const EMPTY = '#1e293b';
-const ORTHO_CACHE = 'presentation-v9-prod6k';
+const ORTHO_CACHE = 'presentation-v8-hq8192';
 /** Base CSS tile size; canvas pixels scale with devicePixelRatio for retina sharpness. */
 const TILE_CSS = 512;
 
