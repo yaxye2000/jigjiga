@@ -2,11 +2,13 @@ import L from 'leaflet';
 import type { OrthoTile } from './orthoBasemap';
 
 /**
- * Outside true ortho footprint only. Never paint baked JPEG sand (#d6c7a8).
- * Always paint JPG mosaic/neighborhoods first so the city never goes black while HQ loads.
+ * Outside true ortho footprint only.
+ * Mosaic stays opaque (continuous city coverage). Neighborhood JPGs punch baked
+ * sand so beige nodata never paints over the mosaic — transparent holes then show
+ * mosaic underneath, never EMPTY black inside the city.
  */
 const EMPTY = '#1e293b';
-const ORTHO_CACHE = 'presentation-v10-nosand-jpgfirst';
+const ORTHO_CACHE = 'presentation-v12-mosaic-opaque-6k';
 /** Base CSS tile size; canvas pixels scale with devicePixelRatio for retina sharpness. */
 const TILE_CSS = 512;
 
@@ -158,7 +160,11 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     this._hqTried = new Set<string>();
   },
 
-  /** JPG first (sand punched) so the city never flashes black; HQ upgrades later. */
+  /**
+   * JPG first so production never waits on missing HQ.
+   * Mosaic: keep opaque (city base). Neighborhoods: punch sand so beige nodata
+   * does not cover the mosaic — holes fall through to mosaic, not black EMPTY.
+   */
   _loadOne(key: string, url: string): Promise<void> {
     const store = this._images as Map<string, DrawSource>;
     const pending = this._pending as Map<string, Promise<void>>;
@@ -166,6 +172,7 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     const hit = pending.get(key);
     if (hit) return hit;
 
+    const isMosaic = key === '__mosaic__';
     const jpgUrl = `${toJpgUrl(url)}`;
     const hqUrl = `${toHqUrl(url)}`;
     const cache = (u: string) => {
@@ -175,12 +182,16 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     };
 
     const job = (async () => {
-      // 1) Always paint from deployable JPG (or mosaic jpg).
       const img = await loadImage(cache(jpgUrl));
-      store.set(key, punchExactSand(img));
+      // Mosaic must stay opaque — punching it opens black holes on deploy.
+      store.set(key, isMosaic ? img : punchExactSand(img));
 
-      // 2) Optional local HQ upgrade — never blocks, never leaves black if missing.
-      if (hqUrl !== jpgUrl && !(this._hqTried as Set<string>).has(key)) {
+      // Local HQ upgrade for neighborhoods only (HQ alpha over mosaic is fine).
+      if (
+        !isMosaic &&
+        hqUrl !== jpgUrl &&
+        !(this._hqTried as Set<string>).has(key)
+      ) {
         (this._hqTried as Set<string>).add(key);
         decodeSource(cache(hqUrl))
           .then((hq) => {
@@ -192,7 +203,7 @@ const OrthoMosaicGrid = L.GridLayer.extend({
             }
           })
           .catch(() => {
-            /* HQ optional */
+            /* HQ optional on production */
           });
       }
     })()
