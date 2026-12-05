@@ -6,7 +6,7 @@ import type { OrthoTile } from './orthoBasemap';
  * Always paint JPG mosaic/neighborhoods first so the city never goes black while HQ loads.
  */
 const EMPTY = '#1e293b';
-const ORTHO_CACHE = 'presentation-v11-6k-jpg';
+const ORTHO_CACHE = 'presentation-v10-nosand-jpgfirst';
 /** Base CSS tile size; canvas pixels scale with devicePixelRatio for retina sharpness. */
 const TILE_CSS = 512;
 
