@@ -2,16 +2,16 @@ import L from 'leaflet';
 import type { OrthoTile } from './orthoBasemap';
 
 /**
- * Production vs local:
- * - Local upgrades to gitignored .hq.png (alpha already clean) → looks sharp.
- * - Deploy only has JPGs with baked sand (#d6c7a8). Punch that sand to transparent,
- *   but first paint a soft city underlay inside the mosaic footprint so holes are
- *   never EMPTY black. Outside the city stays slate.
+ * Same paint path locally and on Vercel: deployable JPGs only.
+ * (Local .hq.png files are gitignored and must NOT be auto-loaded, or local
+ * looks sharper/cleaner than production.)
+ * Punch baked sand to transparent over a soft city underlay — never EMPTY black
+ * inside the footprint. Outside the city stays slate.
  */
 const EMPTY = '#1e293b';
 /** Soft terrain under punched sand — never slate (that caused live black holes). */
 const CITY_PAD = '#c4b294';
-const ORTHO_CACHE = 'presentation-v13-punch-all-pad';
+const ORTHO_CACHE = 'presentation-v14-jpg-parity';
 /** Base CSS tile size; canvas pixels scale with devicePixelRatio for retina sharpness. */
 const TILE_CSS = 512;
 
@@ -38,21 +38,6 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-async function decodeSource(url: string): Promise<DrawSource> {
-  const img = await loadImage(url);
-  if (typeof createImageBitmap === 'function') {
-    try {
-      return await createImageBitmap(img, {
-        premultiplyAlpha: 'default',
-        colorSpaceConversion: 'default',
-      });
-    } catch {
-      return img;
-    }
-  }
-  return img;
-}
-
 function sourceSize(img: DrawSource): { w: number; h: number } {
   if (img instanceof HTMLImageElement) return { w: img.naturalWidth, h: img.naturalHeight };
   return { w: img.width, h: img.height };
@@ -72,12 +57,6 @@ function toJpgUrl(url: string): string {
   return String(url)
     .replace(/\.hq\.png(?=$|\?)/i, '.jpg')
     .replace(/\.png(?=$|\?)/i, '.jpg');
-}
-
-function toHqUrl(url: string): string {
-  const base = String(url).replace(/\?.*$/, '');
-  if (/\.hq\.png$/i.test(base)) return String(url);
-  return String(url).replace(/\.jpg(?=$|\?)/i, '.hq.png');
 }
 
 /** Strip pipeline-baked sand so beige never covers real imagery. */
@@ -181,13 +160,11 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     this._neighborhoods = options.neighborhoods ?? [];
     this._images = new Map<string, DrawSource>();
     this._pending = new Map<string, Promise<void>>();
-    this._hqTried = new Set<string>();
   },
 
   /**
-   * JPG first (always). Punch sand on mosaic + neighborhoods.
-   * City pad underlay prevents black; punched sand prevents beige blocks.
-   * Local HQ upgrade for neighborhoods only.
+   * Same assets everywhere: JPG → punch sand. No local HQ upgrade
+   * (that was why local and Vercel looked different).
    */
   _loadOne(key: string, url: string): Promise<void> {
     const store = this._images as Map<string, DrawSource>;
@@ -196,9 +173,7 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     const hit = pending.get(key);
     if (hit) return hit;
 
-    const isMosaic = key === '__mosaic__';
     const jpgUrl = `${toJpgUrl(url)}`;
-    const hqUrl = `${toHqUrl(url)}`;
     const cache = (u: string) => {
       const bare = u.split('?')[0];
       const id = bare.match(/\/ortho\/([^/?]+)/i)?.[1] ?? bare;
@@ -208,22 +183,6 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     const job = (async () => {
       const img = await loadImage(cache(jpgUrl));
       store.set(key, punchExactSand(img));
-
-      if (!isMosaic && hqUrl !== jpgUrl && !(this._hqTried as Set<string>).has(key)) {
-        (this._hqTried as Set<string>).add(key);
-        decodeSource(cache(hqUrl))
-          .then((hq) => {
-            store.set(key, hq);
-            try {
-              (this as L.GridLayer).redraw();
-            } catch {
-              /* ignore */
-            }
-          })
-          .catch(() => {
-            /* HQ optional on production */
-          });
-      }
     })()
       .catch(() => {
         /* missing raster — city pad / EMPTY remain */
