@@ -72,7 +72,7 @@ export default function App() {
     [matched, selectedId],
   );
 
-  /** DEMO buildings (1,500 parcels, 3–5 floors). Built once search is ready. */
+  /** DEMO buildings: 1,500 multi-floor + all other matched parcels as G-0 houses. */
   const demoBuildings = useMemo(() => {
     const parcels = data?.digitizedAddresses ?? [];
     if (!data?.searchReady || !parcels.length) return new Map<string, DemoBuilding>();

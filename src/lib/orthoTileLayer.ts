@@ -3,9 +3,10 @@ import type { OrthoTile } from './orthoBasemap';
 
 /**
  * Outside true ortho footprint only. Never paint baked JPEG sand (#d6c7a8).
+ * Always paint JPG mosaic/neighborhoods first so the city never goes black while HQ loads.
  */
 const EMPTY = '#1e293b';
-const ORTHO_CACHE = 'presentation-v8-hq8192';
+const ORTHO_CACHE = 'presentation-v10-nosand-jpgfirst';
 /** Base CSS tile size; canvas pixels scale with devicePixelRatio for retina sharpness. */
 const TILE_CSS = 512;
 
@@ -62,8 +63,16 @@ function intersects(
   return !(east <= a.west || west >= a.east || north <= a.south || south >= a.north);
 }
 
-function isLosslessUrl(url: string): boolean {
-  return /\.hq\.png($|\?)/i.test(url) || /\.png($|\?)/i.test(url);
+function toJpgUrl(url: string): string {
+  return String(url)
+    .replace(/\.hq\.png(?=$|\?)/i, '.jpg')
+    .replace(/\.png(?=$|\?)/i, '.jpg');
+}
+
+function toHqUrl(url: string): string {
+  const base = String(url).replace(/\?.*$/, '');
+  if (/\.hq\.png$/i.test(base)) return String(url);
+  return String(url).replace(/\.jpg(?=$|\?)/i, '.hq.png');
 }
 
 /** Strip only pipeline-baked sand so beige never covers the map. */
@@ -122,7 +131,6 @@ function drawOrtho(
   const destH = ((csy1 - sy0) / fullSh) * tilePx - ((csy0 - sy0) / fullSh) * tilePx;
   const srcW = csx1 - csx0;
   const srcH = csy1 - csy0;
-  // Pixel-crisp when we have enough source samples; smooth only when overviewing.
   const upscaling = srcW < destW * 0.92 || srcH < destH * 0.92;
   ctx.imageSmoothingEnabled = upscaling;
   if (upscaling) ctx.imageSmoothingQuality = 'high';
@@ -147,37 +155,54 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     this._neighborhoods = options.neighborhoods ?? [];
     this._images = new Map<string, DrawSource>();
     this._pending = new Map<string, Promise<void>>();
+    this._hqTried = new Set<string>();
   },
 
+  /** JPG first (sand punched) so the city never flashes black; HQ upgrades later. */
   _loadOne(key: string, url: string): Promise<void> {
     const store = this._images as Map<string, DrawSource>;
     const pending = this._pending as Map<string, Promise<void>>;
     if (store.has(key)) return Promise.resolve();
     const hit = pending.get(key);
     if (hit) return hit;
-    const fallbackJpg = url.replace(/\.hq\.png(?=$|\?)/i, '.jpg');
+
+    const jpgUrl = `${toJpgUrl(url)}`;
+    const hqUrl = `${toHqUrl(url)}`;
+    const cache = (u: string) => {
+      const bare = u.split('?')[0];
+      const id = bare.match(/\/ortho\/([^/?]+)/i)?.[1] ?? bare;
+      return `${u}${u.includes('?') ? '&' : '?'}v=${ORTHO_CACHE}-${id}`;
+    };
+
     const job = (async () => {
-      try {
-        if (isLosslessUrl(url)) {
-          store.set(key, await decodeSource(url));
-        } else {
-          const img = await loadImage(url);
-          store.set(key, punchExactSand(img));
-        }
-      } catch {
-        // HQ PNGs are local/dev assets; production may only ship JPGs.
-        if (fallbackJpg !== url) {
-          const img = await loadImage(fallbackJpg);
-          store.set(key, punchExactSand(img));
-        }
+      // 1) Always paint from deployable JPG (or mosaic jpg).
+      const img = await loadImage(cache(jpgUrl));
+      store.set(key, punchExactSand(img));
+
+      // 2) Optional local HQ upgrade — never blocks, never leaves black if missing.
+      if (hqUrl !== jpgUrl && !(this._hqTried as Set<string>).has(key)) {
+        (this._hqTried as Set<string>).add(key);
+        decodeSource(cache(hqUrl))
+          .then((hq) => {
+            store.set(key, hq);
+            try {
+              (this as L.GridLayer).redraw();
+            } catch {
+              /* ignore */
+            }
+          })
+          .catch(() => {
+            /* HQ optional */
+          });
       }
     })()
       .catch(() => {
-        /* skip missing rasters */
+        /* missing raster — tile stays EMPTY outside footprint */
       })
       .finally(() => {
         pending.delete(key);
       });
+
     pending.set(key, job);
     return job;
   },
@@ -194,14 +219,12 @@ const OrthoMosaicGrid = L.GridLayer.extend({
     const neighborhoods = this._neighborhoods as OrthoTile[];
 
     if (mosaic) {
-      const url = `${mosaic.url}?v=${ORTHO_CACHE}-${mosaic.width ?? 0}x${mosaic.height ?? 0}`;
-      jobs.push(this._loadOne('__mosaic__', url));
+      jobs.push(this._loadOne('__mosaic__', mosaic.url));
     }
 
     for (const t of neighborhoods) {
       if (!intersects(t, tileWest, tileEast, tileSouth, tileNorth)) continue;
-      const url = `${t.url}?v=${ORTHO_CACHE}-${t.width ?? 0}x${t.height ?? 0}`;
-      jobs.push(this._loadOne(t.id, url));
+      jobs.push(this._loadOne(t.id, t.url));
     }
 
     return Promise.all(jobs).then(() => undefined);
@@ -243,6 +266,7 @@ const OrthoMosaicGrid = L.GridLayer.extend({
         const mosaic = this._mosaic as OrthoTile | null;
         const mImg = images.get('__mosaic__');
 
+        // Mosaic first = continuous city coverage (no black holes between neighborhoods).
         if (mosaic && mImg) {
           drawOrtho(ctx, mImg, mosaic, tileWest, tileEast, tileSouth, tileNorth, tilePx);
         }
@@ -254,7 +278,7 @@ const OrthoMosaicGrid = L.GridLayer.extend({
           drawOrtho(ctx, img, t, tileWest, tileEast, tileSouth, tileNorth, tilePx);
         }
       } catch {
-        /* keep empty */
+        /* keep empty outside footprint */
       }
       finish();
     };

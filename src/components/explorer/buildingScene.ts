@@ -2,20 +2,26 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { DemoBuilding, UnitRecord } from '../../lib/buildingModel';
 import { centreRings, type V2 } from '../../lib/footprint';
+import {
+  HOUSE,
+  WALL_H,
+  PLINTH_H,
+  createHouseModel,
+  createSandGround,
+  floorStackHeight,
+} from './houseMassing';
 
 /**
- * Product-style stacked floor slabs (isometric explorer).
- * Each storey is a soft blue plate; units split the plate; selection gets a
- * vivid blue fill + gold outline — inspired by registry UX, not CAD massing.
+ * Two massing modes:
+ * - Multi-floor (3–5): product stacked slabs + unit picks (original flat-top stack)
+ * - G-0 single-storey: real parcel footprint house (cream walls + pitched roof)
  */
 
 const SLAB_H = 2.35;
 const GAP = 0.28;
-const ROOF_H = 0.22;
 const COLORS = {
   idle: 0xd7e8f8,
   idleTop: 0xc5daf0,
-  idleSide: 0xcfe0f2,
   vacant: 0xffffff,
   vacantEdge: 0xd4deea,
   roof: 0x3d5a80,
@@ -52,6 +58,7 @@ type UnitMesh = {
   outline: THREE.LineSegments;
   group: THREE.Group;
   baseY: number;
+  isHouse: boolean;
 };
 
 type Tween = {
@@ -83,10 +90,31 @@ function roundedBox(w: number, h: number, d: number): THREE.BufferGeometry {
   return geo;
 }
 
+function primaryRing(rings: V2[][]): V2[] {
+  let best = rings[0] ?? [];
+  let bestA = 0;
+  for (const r of rings) {
+    let a = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [x0, y0] = r[i];
+      const [x1, y1] = r[(i + 1) % r.length];
+      a += x0 * y1 - x1 * y0;
+    }
+    a = Math.abs(a);
+    if (a > bestA) {
+      bestA = a;
+      best = r;
+    }
+  }
+  return best;
+}
+
 export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
   const { container, building } = opts;
   const rings = centreRings(opts.rings);
   const floors = building.floors;
+  const isHouse = floors <= 1;
+  const ring = primaryRing(rings);
 
   let minX = Infinity;
   let maxX = -Infinity;
@@ -102,18 +130,17 @@ export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
   }
   const footprintW = Math.max(maxX - minX, 6);
   const footprintD = Math.max(maxY - minY, 6);
-  // Clean product massing: keep aspect, clamp to readable proportions.
   const aspect = footprintW / footprintD;
   const depth = 10;
   const width = THREE.MathUtils.clamp(depth * aspect, 7.5, 14);
-  const stackH = floors * (SLAB_H + GAP) - GAP + ROOF_H;
-  const extent = Math.max(width, depth, stackH, 10);
+  const stackH = isHouse ? floorStackHeight(1) : floors * (SLAB_H + GAP) - GAP + 0.22;
+  const extent = Math.max(isHouse ? footprintW : width, isHouse ? footprintD : depth, stackH, 10);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = isHouse ? 1.06 : 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.className = 'bx-canvas';
@@ -124,9 +151,15 @@ export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
   container.appendChild(labelLayer);
 
   const scene = new THREE.Scene();
-  scene.add(new THREE.AmbientLight(0xffffff, 0.72));
-  scene.add(new THREE.HemisphereLight(0xf5f9ff, 0xb7c6da, 0.85));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.35);
+  scene.add(new THREE.AmbientLight(isHouse ? 0xfff6ea : 0xffffff, isHouse ? 0.8 : 0.72));
+  scene.add(
+    new THREE.HemisphereLight(
+      isHouse ? 0xfff2e0 : 0xf5f9ff,
+      isHouse ? 0xb89a6e : 0xb7c6da,
+      isHouse ? 0.95 : 0.85,
+    ),
+  );
+  const sun = new THREE.DirectionalLight(isHouse ? 0xfff3dd : 0xffffff, isHouse ? 1.5 : 1.35);
   sun.position.set(extent * 1.8, extent * 3.2, extent * 1.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -140,26 +173,34 @@ export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
   sun.shadow.bias = -0.0006;
   sun.shadow.radius = 3;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xc9dbf5, 0.55);
+  const fill = new THREE.DirectionalLight(isHouse ? 0xe8d4b0 : 0xc9dbf5, 0.55);
   fill.position.set(-extent * 2, extent * 1.4, extent);
   scene.add(fill);
 
-  // Soft ground plate
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(extent * 1.55, 72),
-    new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 0.96, metalness: 0 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.04;
-  ground.receiveShadow = true;
-  scene.add(ground);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(extent * 0.55, extent * 1.05, 72),
-    new THREE.MeshBasicMaterial({ color: COLORS.groundRing, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.005;
-  scene.add(ring);
+  if (isHouse) {
+    scene.add(createSandGround(extent));
+  } else {
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(extent * 1.55, 72),
+      new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 0.96, metalness: 0 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.04;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    const ringMesh = new THREE.Mesh(
+      new THREE.RingGeometry(extent * 0.55, extent * 1.05, 72),
+      new THREE.MeshBasicMaterial({
+        color: COLORS.groundRing,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+      }),
+    );
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.005;
+    scene.add(ringMesh);
+  }
 
   const root = new THREE.Group();
   scene.add(root);
@@ -176,122 +217,186 @@ export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
   const pickables: THREE.Mesh[] = [];
   const labelEls: { el: HTMLDivElement; at: THREE.Vector3; unitId: string }[] = [];
 
-  const seam = 0.08; // gap between units on the same floor
-
-  for (let floor = 1; floor <= floors; floor++) {
-    const units = byFloor.get(floor) ?? [];
-    const slots = Math.max(1, units.length);
-    const y0 = (floor - 1) * (SLAB_H + GAP);
-    const isTop = floor === floors;
-
-    for (let j = 0; j < slots; j++) {
-      const unit = units[j];
-      const slotW = (width - seam * (slots - 1)) / slots;
-      const x0 = -width / 2 + j * (slotW + seam) + slotW / 2;
-
-      const group = new THREE.Group();
-      group.position.set(x0, y0 + SLAB_H / 2, 0);
-
-      const mat = new THREE.MeshStandardMaterial({
-        color: slots > 1 && j > 0 && floor === 1 ? COLORS.vacant : COLORS.idle,
-        roughness: 0.38,
-        metalness: 0.04,
-        emissive: 0x0b1a2e,
-        emissiveIntensity: 0.02,
-      });
-      const mesh = new THREE.Mesh(roundedBox(slotW, SLAB_H, depth), mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-
-      // Slightly darker top face plate for depth (thin overlay box).
-      const topMat = new THREE.MeshStandardMaterial({
-        color: isTop ? COLORS.roof : COLORS.idleTop,
-        roughness: isTop ? 0.55 : 0.32,
-        metalness: isTop ? 0.08 : 0.03,
-      });
-      const top = new THREE.Mesh(new THREE.BoxGeometry(slotW * 0.995, 0.07, depth * 0.995), topMat);
-      top.position.y = SLAB_H / 2 - 0.02;
-      top.castShadow = true;
-      group.add(top);
-
-      if (isTop) {
-        const cap = new THREE.Mesh(
-          new THREE.BoxGeometry(slotW * 0.98, ROOF_H, depth * 0.98),
-          new THREE.MeshStandardMaterial({ color: COLORS.roof, roughness: 0.5, metalness: 0.1 }),
-        );
-        cap.position.y = SLAB_H / 2 + ROOF_H / 2;
-        cap.castShadow = true;
-        group.add(cap);
-      }
-
-      const edges = new THREE.EdgesGeometry(roundedBox(slotW * 1.002, SLAB_H * 1.002, depth * 1.002), 18);
-      const outline = new THREE.LineSegments(
-        edges,
-        new THREE.LineBasicMaterial({
-          color: slots > 1 && j > 0 && floor === 1 ? COLORS.vacantEdge : COLORS.edge,
-          transparent: true,
-          opacity: 0.55,
-          linewidth: 2,
-        }),
-      );
-      group.add(outline);
-      root.add(group);
-
-      if (unit) {
-        mesh.userData.unitId = unit.id;
-        pickables.push(mesh);
-        unitMeshes.set(unit.id, {
-          unit,
-          mesh,
-          outline,
-          group,
-          baseY: group.position.y,
+  // ─── G-0: architectural house (walls + roof one assembly) ──────────────
+  if (isHouse) {
+    const units = byFloor.get(1) ?? building.units;
+    const house = createHouseModel(ring);
+    if (house) {
+      root.add(house.root);
+      const primary = units[0];
+      if (primary) {
+        house.wallMesh.userData.unitId = primary.id;
+        pickables.push(house.wallMesh);
+        unitMeshes.set(primary.id, {
+          unit: primary,
+          mesh: house.wallMesh,
+          outline: house.outline,
+          group: house.root,
+          baseY: 0,
+          isHouse: true,
         });
-
         const el = document.createElement('div');
         el.className = 'bx-level';
-        el.textContent = `${opts.levelLabel(floor).toUpperCase()} · ${unitCode(unit, j)}`;
+        el.textContent = `${opts.levelLabel(1).toUpperCase()} · ${unitCode(primary, 0)}`;
         labelLayer.appendChild(el);
-        // Anchor on the front face centre of this slab.
-        const at = new THREE.Vector3(x0, y0 + SLAB_H * 0.48, depth / 2 + 0.05);
-        labelEls.push({ el, at, unitId: unit.id });
+        house.root.updateMatrix();
+        const at = house.labelAt.clone().applyMatrix4(house.root.matrix);
+        labelEls.push({ el, at, unitId: primary.id });
       }
+
+      for (let j = 1; j < units.length; j++) {
+        const u = units[j];
+        const el = document.createElement('div');
+        el.className = 'bx-level';
+        el.textContent = `${opts.levelLabel(1).toUpperCase()} · ${unitCode(u, j)}`;
+        labelLayer.appendChild(el);
+        const local = house.labelAt.clone();
+        local.x += j * 1.1;
+        house.root.updateMatrix();
+        labelEls.push({ el, at: local.applyMatrix4(house.root.matrix), unitId: u.id });
+        const proxy = new THREE.Mesh(
+          new THREE.BoxGeometry(1.2, WALL_H * 0.8, 1.2),
+          new THREE.MeshBasicMaterial({ visible: false }),
+        );
+        proxy.position.set(j * 1.4 - 0.7, PLINTH_H + WALL_H / 2, 0);
+        proxy.userData.unitId = u.id;
+        house.root.add(proxy);
+        pickables.push(proxy);
+        unitMeshes.set(u.id, {
+          unit: u,
+          mesh: proxy,
+          outline: house.outline,
+          group: house.root,
+          baseY: 0,
+          isHouse: true,
+        });
+      }
+    }
+  } else {
+    // ─── Multi-floor: original stacked slab logic ────────────────────────
+    const seam = 0.08;
+
+    for (let floor = 1; floor <= floors; floor++) {
+      const units = byFloor.get(floor) ?? [];
+      const slots = Math.max(1, units.length);
+      const y0 = (floor - 1) * (SLAB_H + GAP);
+      const isTop = floor === floors;
+
+      for (let j = 0; j < slots; j++) {
+        const unit = units[j];
+        const slotW = (width - seam * (slots - 1)) / slots;
+        const x0 = -width / 2 + j * (slotW + seam) + slotW / 2;
+
+        const group = new THREE.Group();
+        group.position.set(x0, y0 + SLAB_H / 2, 0);
+
+        const bodyColor = slots > 1 && j > 0 && floor === 1 ? COLORS.vacant : COLORS.idle;
+        const mat = new THREE.MeshStandardMaterial({
+          color: bodyColor,
+          roughness: 0.38,
+          metalness: 0.04,
+          emissive: 0x0b1a2e,
+          emissiveIntensity: 0.02,
+        });
+        const mesh = new THREE.Mesh(roundedBox(slotW, SLAB_H, depth), mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+
+        const topMat = new THREE.MeshStandardMaterial({
+          color: isTop ? COLORS.roof : COLORS.idleTop,
+          roughness: isTop ? 0.55 : 0.32,
+          metalness: isTop ? 0.08 : 0.03,
+        });
+        const top = new THREE.Mesh(new THREE.BoxGeometry(slotW * 0.995, 0.07, depth * 0.995), topMat);
+        top.position.y = SLAB_H / 2 - 0.02;
+        top.castShadow = true;
+        group.add(top);
+
+        if (isTop) {
+          const cap = new THREE.Mesh(
+            new THREE.BoxGeometry(slotW * 0.98, 0.22, depth * 0.98),
+            new THREE.MeshStandardMaterial({ color: COLORS.roof, roughness: 0.5, metalness: 0.1 }),
+          );
+          cap.position.y = SLAB_H / 2 + 0.11;
+          cap.castShadow = true;
+          group.add(cap);
+        }
+
+        const edges = new THREE.EdgesGeometry(roundedBox(slotW * 1.002, SLAB_H * 1.002, depth * 1.002), 18);
+        const outline = new THREE.LineSegments(
+          edges,
+          new THREE.LineBasicMaterial({
+            color: slots > 1 && j > 0 && floor === 1 ? COLORS.vacantEdge : COLORS.edge,
+            transparent: true,
+            opacity: 0.55,
+            linewidth: 2,
+          }),
+        );
+        group.add(outline);
+        root.add(group);
+
+        if (unit) {
+          mesh.userData.unitId = unit.id;
+          pickables.push(mesh);
+          unitMeshes.set(unit.id, {
+            unit,
+            mesh,
+            outline,
+            group,
+            baseY: group.position.y,
+            isHouse: false,
+          });
+
+          const el = document.createElement('div');
+          el.className = 'bx-level';
+          el.textContent = `${opts.levelLabel(floor).toUpperCase()} · ${unitCode(unit, j)}`;
+          labelLayer.appendChild(el);
+          const at = new THREE.Vector3(x0, y0 + SLAB_H * 0.48, depth / 2 + 0.05);
+          labelEls.push({ el, at, unitId: unit.id });
+        }
+      }
+    }
+
+    for (let floor = 1; floor <= floors; floor++) {
+      const y = (floor - 1) * (SLAB_H + GAP) - 0.02;
+      const soft = new THREE.Mesh(
+        new THREE.PlaneGeometry(width * 1.02, depth * 1.02),
+        new THREE.MeshBasicMaterial({
+          color: COLORS.soft,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide,
+        }),
+      );
+      soft.rotation.x = -Math.PI / 2;
+      soft.position.set(0, y, 0);
+      root.add(soft);
     }
   }
 
-  // Soft under-slab shadows (fake) for the exploded stack look.
-  for (let floor = 1; floor <= floors; floor++) {
-    const y = (floor - 1) * (SLAB_H + GAP) - 0.02;
-    const soft = new THREE.Mesh(
-      new THREE.PlaneGeometry(width * 1.02, depth * 1.02),
-      new THREE.MeshBasicMaterial({ color: COLORS.soft, transparent: true, opacity: 0.22, side: THREE.DoubleSide }),
-    );
-    soft.rotation.x = -Math.PI / 2;
-    soft.position.set(0, y, 0);
-    root.add(soft);
-  }
-
-  const target = new THREE.Vector3(0, stackH * 0.42, 0);
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.4, extent * 40);
+  const target = new THREE.Vector3(0, stackH * (isHouse ? 0.38 : 0.42), 0);
+  const camera = new THREE.PerspectiveCamera(isHouse ? 34 : 32, 1, 0.4, extent * 40);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(target);
   controls.enablePan = false;
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minDistance = extent * 1.05;
-  controls.maxDistance = extent * 4.2;
-  controls.minPolarAngle = Math.PI * 0.28;
+  controls.minDistance = extent * (isHouse ? 0.95 : 1.05);
+  controls.maxDistance = extent * (isHouse ? 4.5 : 4.2);
+  controls.minPolarAngle = Math.PI * (isHouse ? 0.22 : 0.28);
   controls.maxPolarAngle = Math.PI * 0.48;
 
-  const defaultRadius = extent * 2.35;
+  const defaultRadius = extent * (isHouse ? 2.15 : 2.35);
+  const az0 = isHouse ? THREE.MathUtils.degToRad(42) : DEFAULT_AZIMUTH;
+  const pol0 = isHouse ? THREE.MathUtils.degToRad(52) : DEFAULT_POLAR;
 
   function placeCamera(az: number, polar: number, radius: number) {
     const offset = new THREE.Vector3().setFromSpherical(new THREE.Spherical(radius, polar, az));
     camera.position.copy(target).add(offset);
     camera.lookAt(target);
   }
-  placeCamera(DEFAULT_AZIMUTH, DEFAULT_POLAR, defaultRadius);
+  placeCamera(az0, pol0, defaultRadius);
   controls.update();
 
   let tween: Tween | null = null;
@@ -329,9 +434,33 @@ export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
     for (const [id, um] of unitMeshes) {
       const mat = um.mesh.material as THREE.MeshStandardMaterial;
       const edgeMat = um.outline.material as THREE.LineBasicMaterial;
+      const invisible = mat.visible === false;
       const isVacantLook = um.unit.floor === 1 && um.unit.letter === 'B' && id !== selectedId && id !== hoveredId;
 
-      if (id === selectedId) {
+      if (invisible) {
+        /* proxy only drives labels */
+      } else if (um.isHouse) {
+        // Architecture stays cream — selection is label + soft rim only (no scale, no blue).
+        mat.color.set(HOUSE.wall);
+        um.group.scale.set(1, 1, 1);
+        um.group.position.y = um.baseY;
+        if (id === selectedId) {
+          mat.emissive.set(0x2a2010);
+          mat.emissiveIntensity = 0.06;
+          edgeMat.color.set(HOUSE.selectRim);
+          edgeMat.opacity = 0.7;
+        } else if (id === hoveredId) {
+          mat.emissive.set(0x1c1810);
+          mat.emissiveIntensity = 0.04;
+          edgeMat.color.set(HOUSE.selectRim);
+          edgeMat.opacity = 0.4;
+        } else {
+          mat.emissive.set(0x1c1810);
+          mat.emissiveIntensity = 0.025;
+          edgeMat.color.set(HOUSE.plinth);
+          edgeMat.opacity = 0.18;
+        }
+      } else if (id === selectedId) {
         mat.color.set(COLORS.selected);
         mat.emissive.set(COLORS.selectedTop);
         mat.emissiveIntensity = 0.22;
@@ -457,12 +586,17 @@ export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
 
     if (selectedId) {
       const active = unitMeshes.get(selectedId);
-      if (active) {
+      if (active && (active.mesh.material as THREE.Material).visible !== false) {
         const pulse = 0.55 + 0.45 * Math.sin(now / 320);
         const mat = active.mesh.material as THREE.MeshStandardMaterial;
         const edgeMat = active.outline.material as THREE.LineBasicMaterial;
-        mat.emissiveIntensity = 0.14 + pulse * 0.16;
-        edgeMat.opacity = 0.85 + pulse * 0.15;
+        if (active.isHouse) {
+          mat.emissiveIntensity = 0.06 + pulse * 0.04;
+          edgeMat.opacity = 0.7 + pulse * 0.2;
+        } else {
+          mat.emissiveIntensity = 0.12 + pulse * 0.14;
+          edgeMat.opacity = 0.85 + pulse * 0.15;
+        }
       }
     }
     renderer.render(scene, camera);
@@ -480,7 +614,7 @@ export function createBuildingScene(opts: BuildingSceneOptions): BuildingScene {
     },
     reset() {
       const s = currentSpherical();
-      animateTo(s.theta + wrapPi(DEFAULT_AZIMUTH - s.theta), DEFAULT_POLAR, defaultRadius);
+      animateTo(s.theta + wrapPi(az0 - s.theta), pol0, defaultRadius);
     },
     dispose() {
       cancelAnimationFrame(rafId);

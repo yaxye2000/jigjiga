@@ -3,13 +3,15 @@ import { shortStreetAddress } from './addressModel';
 import { t, type Lang } from './i18n';
 
 /**
- * DEMO multi-unit buildings — synthetic, NOT SURVEYED.
- * 1,500 matched parcels become 3–5 floor buildings with 1–2 units per floor.
+ * DEMO buildings — synthetic, NOT SURVEYED.
+ * - 1,500 matched parcels → 3–5 floor multi-unit buildings
+ * - All other matched parcels → single-storey house (G-0 ground only)
  * Everything is derived from a stable hash, so ids and addresses never change on reload.
  */
 
 export const DEMO_BUILDING_COUNT = 1500;
 const DEMO_SEED = 'jigjiga-demo-buildings-v1';
+const SINGLE_SEED = 'jigjiga-demo-g0-v1';
 
 export type UnitKind = 'shop' | 'pharmacy' | 'tailor' | 'phone' | 'mobile-money' | 'clinic' | 'residential' | 'office';
 
@@ -126,6 +128,36 @@ function buildUnitsFor(parcel: AddressRecord, floors: number): UnitRecord[] {
   const short = shortStreetAddress(parcel);
   const units: UnitRecord[] = [];
 
+  // Single-storey house — one ground unit (G-0), like low roof parcels on ortho.
+  if (floors <= 1) {
+    const seed = fnv1a(`${SINGLE_SEED}:unit:${parcel.upi}`);
+    const stem = pick(BUSINESS_STEMS, seed >>> 4);
+    units.push({
+      id: `${parcel.upi}-F1-A`,
+      parcelId: parcel.id,
+      floor: 1,
+      letter: 'A',
+      unitLabel: 'G-0',
+      kind: 'residential',
+      businessName: null,
+      address: `G-0, ${short}`,
+    });
+    if (seed % 5 === 0) {
+      const comm = pick(COMMERCIAL, seed);
+      units.push({
+        id: `${parcel.upi}-F1-B`,
+        parcelId: parcel.id,
+        floor: 1,
+        letter: 'B',
+        unitLabel: 'G-01',
+        kind: comm.kind,
+        businessName: `${comm.prefix} ${stem}`,
+        address: `Shop G-01, ${short}`,
+      });
+    }
+    return units;
+  }
+
   for (let floor = 1; floor <= floors; floor++) {
     const unitsOnFloor = 1 + (fnv1a(`${DEMO_SEED}:units:${parcel.upi}:${floor}`) % 2);
     for (let u = 0; u < unitsOnFloor; u++) {
@@ -169,15 +201,19 @@ export function floorName(lang: Lang, floor: number): string {
   return floor === 1 ? t(lang, 'floorGround') : t(lang, 'floorN', { n: String(floor) });
 }
 
-/** Build every demo building once (cheap: ~1,500 × a few hashes). */
+/**
+ * Build demo buildings once:
+ * - selectedParcelIds → multi-floor (3–5)
+ * - every other matched parcel → single-storey G-0 house
+ */
 export function buildDemoBuildings(
   addresses: AddressRecord[],
   selectedParcelIds: Set<string>,
 ): Map<string, DemoBuilding> {
   const out = new Map<string, DemoBuilding>();
   for (const parcel of addresses) {
-    if (!selectedParcelIds.has(parcel.id)) continue;
-    const floors = 3 + (fnv1a(`${DEMO_SEED}:floors:${parcel.upi}`) % 3);
+    const multi = selectedParcelIds.has(parcel.id);
+    const floors = multi ? 3 + (fnv1a(`${DEMO_SEED}:floors:${parcel.upi}`) % 3) : 1;
     out.set(parcel.id, {
       parcelId: parcel.id,
       objectId: parcel.objectId,

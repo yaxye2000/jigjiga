@@ -32,20 +32,21 @@ export type TileManifest = {
   };
 };
 
-/** Prefer lossless HQ neighborhood rasters when the path is still a presentation JPG. */
-function preferHqNeighborhood(tile: OrthoTile): OrthoTile {
-  if (!/\.jpg$/i.test(tile.url)) return tile;
-  const hqUrl = tile.url.replace(/\.jpg$/i, '.hq.png');
-  return { ...tile, url: hqUrl };
-}
-
+/**
+ * Always keep deployable JPG URLs in the manifest.
+ * Optional local HQ PNGs are layered on in orthoTileLayer (never block painting).
+ */
 export async function loadOrthoManifest(): Promise<OrthoManifest> {
   const res = await fetch('/ortho/manifest.json');
   if (!res.ok) throw new Error(`Ortho manifest missing (${res.status})`);
   const raw = (await res.json()) as OrthoManifest;
   return {
     ...raw,
-    tiles: (raw.tiles ?? []).map(preferHqNeighborhood),
+    tiles: (raw.tiles ?? []).map((t) => ({
+      ...t,
+      // Force JPG primary so production never waits on missing .hq.png
+      url: String(t.url).replace(/\.hq\.png$/i, '.jpg').replace(/\.png$/i, '.jpg'),
+    })),
   };
 }
 
