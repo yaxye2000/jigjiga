@@ -12,7 +12,8 @@ const orthoDir = path.join(__dirname, '..', 'public', 'ortho')
 const manPath = path.join(orthoDir, 'manifest.json')
 const man = JSON.parse(fs.readFileSync(manPath, 'utf8'))
 const BLACK_MAX = 20
-const NEIGH_MAX = 4096
+/** Near-master detail for roof-level zoom (masters are often 7k–14k). */
+const NEIGH_MAX = 8192
 
 sharp.cache(false)
 sharp.concurrency(1)

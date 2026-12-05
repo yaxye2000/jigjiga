@@ -285,6 +285,7 @@ header .right {
 .ortho-grid-layer,
 .ortho-grid-layer canvas {
   image-rendering: auto;
+  image-rendering: high-quality;
   background: #2a3544;
 }
 

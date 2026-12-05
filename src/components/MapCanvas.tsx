@@ -49,12 +49,12 @@ import { RoadLabels } from './RoadLabels';
 
 /** City-wide overview (full mosaic). */
 export const CITY_OVERVIEW_ZOOM = 11;
-/** Focus when searching / zooming to a digitised parcel. */
-export const PARCEL_FOCUS_ZOOM = 14;
-/** Canvas mosaic grid — no ImageOverlay GPU black holes. */
-export const ORTHO_MAX_ZOOM = 15;
+/** Focus when searching / zooming to a digitised parcel — roof / courtyard scale. */
+export const PARCEL_FOCUS_ZOOM = 16;
+/** Canvas HQ grid — no ImageOverlay GPU black holes. */
+export const ORTHO_MAX_ZOOM = 17;
 /** Prebuilt XYZ may go slightly deeper. */
-export const TILE_MAX_ZOOM = 16;
+export const TILE_MAX_ZOOM = 17;
 
 export type LayerToggles = {
   landuse: boolean;

@@ -32,10 +32,21 @@ export type TileManifest = {
   };
 };
 
+/** Prefer lossless HQ neighborhood rasters when the path is still a presentation JPG. */
+function preferHqNeighborhood(tile: OrthoTile): OrthoTile {
+  if (!/\.jpg$/i.test(tile.url)) return tile;
+  const hqUrl = tile.url.replace(/\.jpg$/i, '.hq.png');
+  return { ...tile, url: hqUrl };
+}
+
 export async function loadOrthoManifest(): Promise<OrthoManifest> {
   const res = await fetch('/ortho/manifest.json');
   if (!res.ok) throw new Error(`Ortho manifest missing (${res.status})`);
-  return (await res.json()) as OrthoManifest;
+  const raw = (await res.json()) as OrthoManifest;
+  return {
+    ...raw,
+    tiles: (raw.tiles ?? []).map(preferHqNeighborhood),
+  };
 }
 
 /**
